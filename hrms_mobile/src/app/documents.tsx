@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,7 +16,7 @@ import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/RealtimeContext";
 import { useCursorPagination } from "../hooks/useCursorPagination";
 import PaginatedFlatList from "../components/pagination/PaginatedFlatList";
-import { FileUp, Upload, CheckCircle2, FileText, Search, ChevronDown, User, X } from "lucide-react-native";
+import { FileUp, Upload, FileText, Search, ChevronDown, X } from "lucide-react-native";
 
 interface Employee {
   id: number;

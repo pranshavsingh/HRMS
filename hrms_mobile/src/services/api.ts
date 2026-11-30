@@ -1,4 +1,4 @@
-import axios, { AxiosHeaders, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosHeaders, create, InternalAxiosRequestConfig } from "axios";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
@@ -62,7 +62,7 @@ if (isProd && !envUrl) {
 
 const BASE_URL = envUrl || getDevApiUrl();
 
-const api = axios.create({
+const api = create({
   baseURL: BASE_URL,
   timeout: 15000,
   headers: {
@@ -155,6 +155,9 @@ api.interceptors.response.use(
     }
 
     if (error.response && error.response.status === 401 && !originalRequest._retry) {
+      if (originalRequest.url?.includes("/attendance/kiosk/")) {
+        return Promise.reject(error);
+      }
       if (originalRequest.url.includes("/auth/refresh/") || originalRequest.url.includes("/auth/login/")) {
         if (logoutCallback) {
           logoutCallback();

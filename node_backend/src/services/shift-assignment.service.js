@@ -293,13 +293,13 @@ export const shiftAssignmentService = {
         throw new AppError("effective_from cannot be later than effective_to", 400);
       }
 
-      // 1. Verify user belongs to tenant
-      const userTenant = await tx.get(
-        "SELECT user_id, role, is_active FROM workforce_user_tenant WHERE tenant_id = ? AND user_id = ?",
-        [tenantId, user_id]
+      // 1. Verify active user
+      const user = await tx.get(
+        "SELECT id AS user_id, role, is_active FROM accounts_user WHERE id = ? AND deleted_at IS NULL",
+        [user_id]
       );
-      if (!userTenant || !userTenant.is_active) {
-        throw new AppError(`User ${user_id} not found in this tenant or is inactive`, 404);
+      if (!user || !user.is_active) {
+        throw new AppError(`User ${user_id} not found or is inactive`, 404);
       }
 
       // 2. Verify shift version is published and belongs to tenant & shift

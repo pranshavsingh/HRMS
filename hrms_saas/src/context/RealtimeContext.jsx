@@ -48,7 +48,7 @@ export const RealtimeProvider = ({ children }) => {
     }
   }, [dispatchEvent]);
 
-  const connectSocket = useCallback((requestedTenantId) => {
+  const connectSocket = useCallback(() => {
     const token = getInMemoryToken();
     if (!token) return;
     socketRef.current?.disconnect();
@@ -61,10 +61,9 @@ export const RealtimeProvider = ({ children }) => {
       console.warn("[Realtime] Invalid API base URL, using window.location.origin:", err?.message);
     }
 
-    const tenantId = requestedTenantId ?? null;
     const socket = io(origin, {
       path: "/socket.io",
-      auth: { token, ...(tenantId ? { tenantId } : {}) },
+      auth: { token },
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionDelay: 1000,
@@ -101,7 +100,7 @@ export const RealtimeProvider = ({ children }) => {
 
     socket.on("session:revoked", (data) => {
       console.warn("[Realtime] Session revoked by server:", data);
-      dispatchEvent("session:revoked", data);
+      // Note: socket.onAny already dispatches "session:revoked" to subscribers; avoid duplicate dispatch.
     });
 
     socket.on("connect_error", (error) => {
@@ -139,11 +138,8 @@ export const RealtimeProvider = ({ children }) => {
       console.log("[Realtime] Token refreshed in background. Reconnecting...");
       connect();
     };
-    const handleTenantChange = (event) => connectSocket(event.detail?.tenantId ?? null);
-
     window.addEventListener("token-refreshed", handleRefresh);
     window.addEventListener("auth-logout", disconnect);
-    window.addEventListener("realtime-tenant-change", handleTenantChange);
 
     const token = getInMemoryToken();
     if (token) {
@@ -153,10 +149,9 @@ export const RealtimeProvider = ({ children }) => {
     return () => {
       window.removeEventListener("token-refreshed", handleRefresh);
       window.removeEventListener("auth-logout", disconnect);
-      window.removeEventListener("realtime-tenant-change", handleTenantChange);
       disconnect();
     };
-  }, [connect, connectSocket, disconnect]);
+  }, [connect, disconnect]);
 
   const contextValue = useMemo(() => ({
     connect,
@@ -174,13 +169,20 @@ export const RealtimeProvider = ({ children }) => {
 // eslint-disable-next-line react-refresh/only-export-components
 export const useRealtime = (event, callback) => {
   const realtime = useContext(RealtimeContext);
+  const callbackRef = useRef(callback);
+
   useEffect(() => {
-    if (!realtime || !event || typeof callback !== "function") return;
-    const unsubscribe = realtime.subscribe(event, callback);
+    callbackRef.current = callback;
+  }, [callback]);
+
+  useEffect(() => {
+    if (!realtime || !event) return;
+    const handler = (...args) => callbackRef.current?.(...args);
+    const unsubscribe = realtime.subscribe(event, handler);
     return () => {
       unsubscribe();
     };
-  }, [realtime, event, callback]);
+  }, [realtime, event]);
 
   return realtime;
 };

@@ -7,7 +7,6 @@ const router = Router();
 const HOLIDAY_EDITORS = ["hr", "admin", "superadmin"];
 
 router.use(authenticate);
-router.get("/tenants", authorize(["superadmin"]), controller.tenants);
 router.use(attachTenantContext);
 
 router.get("/upcoming", controller.upcoming);

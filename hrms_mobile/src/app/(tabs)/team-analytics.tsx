@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from "react";
 import {
-  ActivityIndicator,
   Modal,
   StyleSheet,
   Text,
@@ -13,11 +12,9 @@ import { useRealtime } from "../../context/RealtimeContext";
 import { useCursorPagination } from "../../hooks/useCursorPagination";
 import PaginatedFlatList from "../../components/pagination/PaginatedFlatList";
 import {
-  TrendingUp,
   Search,
   X,
   User,
-  Clock,
   Award,
   AlertTriangle,
   Calendar,

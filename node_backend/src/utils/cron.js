@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import cron from "node-cron";
 import logger from "./logger.js";
 import { db } from "../db/index.js";
@@ -5,21 +6,31 @@ import storageService from "../services/storage.service.js";
 import { runDatabaseBackup } from "./backup.js";
 import redisService from "../services/redis.service.js";
 
+const RELEASE_LOCK_LUA = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+else
+  return 0
+end
+`;
+
 /**
  * Execute a scheduled task protected by a distributed Redis advisory lock.
- * Prevents multiple PM2 worker processes or clustered servers from executing
- * the same scheduled job simultaneously.
+ * Uses a unique lock token and atomic Lua compare-and-delete so an expired lock
+ * held by a slow worker cannot accidentally delete another worker's lock.
  */
-async function runWithLock(jobName, ttlSeconds, fn) {
+export async function runWithLock(jobName, ttlSeconds, fn, redisOverride = null) {
+  const redis = redisOverride || redisService;
   const lockKey = `hrms:cron:lock:${jobName}`;
+  const lockToken = `${process.pid}:${crypto.randomUUID()}`;
   let lockAcquired = false;
 
-  if (redisService.isReady()) {
+  if (redis.isReady()) {
     try {
-      const res = await redisService.client.set(lockKey, process.pid, "NX", "EX", ttlSeconds);
+      const res = await redis.client.set(lockKey, lockToken, "NX", "EX", ttlSeconds);
       if (res !== "OK") {
         logger.info(`[CRON] Job '${jobName}' is already executing in another worker process. Skipping.`);
-        return;
+        return { skipped: true };
       }
       lockAcquired = true;
     } catch (err) {
@@ -29,12 +40,14 @@ async function runWithLock(jobName, ttlSeconds, fn) {
 
   try {
     await fn();
+    return { skipped: false };
   } catch (err) {
     logger.error(`[CRON ERROR] '${jobName}' execution failed: %s`, err.message);
+    return { skipped: false, error: err };
   } finally {
-    if (lockAcquired && redisService.isReady()) {
+    if (lockAcquired && redis.isReady()) {
       try {
-        await redisService.client.del(lockKey);
+        await redis.client.eval(RELEASE_LOCK_LUA, 1, lockKey, lockToken);
       } catch (err) {
         logger.warn(`[CRON] Failed to release lock for '${jobName}': %s`, err.message);
       }
@@ -43,10 +56,87 @@ async function runWithLock(jobName, ttlSeconds, fn) {
 }
 
 /**
+ * Bounded cleanup of attendance photos older than 3 months.
+ * Uses keyset pagination (id > lastId) and a strict maxBatches cap so DB update
+ * errors on individual rows cannot cause an infinite retry loop.
+ */
+export async function cleanupOldAttendancePhotos({
+  maxBatches = 500,
+  batchSize = 100,
+  dbClient = db,
+  storage = storageService,
+} = {}) {
+  let processedCount = 0;
+  let deletedPhotosCount = 0;
+  let batches = 0;
+  let lastId = 0;
+
+  while (batches < maxBatches) {
+    batches += 1;
+    const batch = await dbClient.all(
+      `SELECT id, punch_in_photo, punch_out_photo 
+       FROM attendance_attendance 
+       WHERE id > ?
+         AND date < DATE_SUB(CURDATE(), INTERVAL 3 MONTH) 
+         AND (punch_in_photo IS NOT NULL OR punch_out_photo IS NOT NULL) 
+       ORDER BY id ASC
+       LIMIT ?`,
+      [lastId, batchSize]
+    );
+
+    if (!batch || batch.length === 0) {
+      break;
+    }
+
+    lastId = Number(batch[batch.length - 1].id) || lastId + 1;
+    logger.info(`CRON: Processing photo cleanup batch ${batches} (${batch.length} records)...`);
+
+    for (const row of batch) {
+      const photosToDelete = [];
+      if (row.punch_in_photo) photosToDelete.push(row.punch_in_photo);
+      if (row.punch_out_photo) photosToDelete.push(row.punch_out_photo);
+
+      try {
+        await dbClient.transaction(async (tx) => {
+          await dbClient.run(
+            `UPDATE attendance_attendance 
+             SET punch_in_photo = NULL, punch_out_photo = NULL 
+             WHERE id = ?`,
+            [row.id],
+            tx
+          );
+        });
+
+        for (const photoPath of photosToDelete) {
+          try {
+            await storage.delete(photoPath);
+            deletedPhotosCount++;
+          } catch (err) {
+            logger.error("CRON ERROR (deleting photo %s): %s", photoPath, err.message);
+          }
+        }
+      } catch (err) {
+        logger.error("CRON ERROR (updating record %d): %s", row.id, err.message);
+      }
+    }
+
+    processedCount += batch.length;
+  }
+
+  if (batches >= maxBatches) {
+    logger.warn("CRON: Photo cleanup reached max batch cap (%d); remaining rows will run in next cycle.", maxBatches);
+  }
+
+  return { processedCount, deletedPhotosCount, batches };
+}
+
+/**
  * Initialize all scheduled background tasks.
  */
 export function initCron() {
-  logger.info("Initializing scheduled background cron jobs with distributed locking...");
+  const cronTimezone = process.env.CRON_TIMEZONE || "Asia/Kolkata";
+  const cronOptions = { timezone: cronTimezone };
+  logger.info("Initializing scheduled background cron jobs with distributed locking (timezone=%s)...", cronTimezone);
 
   // Job 1: Auto-flag open attendance cards older than 16 hours for review daily at 11:59 PM
   cron.schedule("59 23 * * *", async () => {
@@ -62,7 +152,7 @@ export function initCron() {
       );
       logger.info("CRON: Flagged %d abandoned attendance records for manager review", result.changes);
     });
-  });
+  }, cronOptions);
 
   // Job 2: Expired OTP cleanup hourly
   cron.schedule("0 * * * *", async () => {
@@ -72,69 +162,20 @@ export function initCron() {
       const revokedResult = await db.run("DELETE FROM accounts_revoked_token WHERE expires_at < NOW()");
       logger.info("CRON: Purged %d expired OTP tokens and %d revoked tokens", result.changes, revokedResult.changes);
     });
-  });
+  }, cronOptions);
 
   // Job 3: Daily cleanup of attendance photos older than 3 months
   cron.schedule("0 0 * * *", async () => {
     await runWithLock("photo_cleanup", 1800, async () => {
       logger.info("CRON: Starting daily attendance photo cleanup...");
-      let processedCount = 0;
-      let deletedPhotosCount = 0;
-
-      while (true) {
-        const batch = await db.all(
-          `SELECT id, punch_in_photo, punch_out_photo 
-           FROM attendance_attendance 
-           WHERE date < DATE_SUB(CURDATE(), INTERVAL 3 MONTH) 
-             AND (punch_in_photo IS NOT NULL OR punch_out_photo IS NOT NULL) 
-           LIMIT 100`
-        );
-
-        if (!batch || batch.length === 0) {
-          break;
-        }
-
-        logger.info(`CRON: Processing photo cleanup batch of ${batch.length} records...`);
-
-        for (const row of batch) {
-          const photosToDelete = [];
-          if (row.punch_in_photo) photosToDelete.push(row.punch_in_photo);
-          if (row.punch_out_photo) photosToDelete.push(row.punch_out_photo);
-
-          try {
-            await db.transaction(async (tx) => {
-              await db.run(
-                `UPDATE attendance_attendance 
-                 SET punch_in_photo = NULL, punch_out_photo = NULL 
-                 WHERE id = ?`,
-                [row.id],
-                tx
-              );
-            });
-
-            for (const photoPath of photosToDelete) {
-              try {
-                await storageService.delete(photoPath);
-                deletedPhotosCount++;
-              } catch (err) {
-                logger.error("CRON ERROR (deleting photo %s): %s", photoPath, err.message);
-              }
-            }
-          } catch (err) {
-            logger.error("CRON ERROR (updating record %d): %s", row.id, err.message);
-          }
-        }
-
-        processedCount += batch.length;
-      }
-
+      const { processedCount, deletedPhotosCount } = await cleanupOldAttendancePhotos();
       logger.info(
         "CRON: Finished photo cleanup. Processed %d records, deleted %d photos.",
         processedCount,
         deletedPhotosCount
       );
     });
-  });
+  }, cronOptions);
 
   // Job 4: Daily automated compressed database backup at 2:00 AM (30-day retention)
   cron.schedule("0 2 * * *", async () => {
@@ -142,7 +183,7 @@ export function initCron() {
       logger.info("CRON: Initiating scheduled daily database backup...");
       await runDatabaseBackup();
     });
-  });
+  }, cronOptions);
 
   // Job 5: Daily automated cleanup of published outbox events and completed consumer jobs at 3:00 AM (7-day retention)
   cron.schedule("0 3 * * *", async () => {
@@ -158,7 +199,7 @@ export function initCron() {
         logger.error("CRON: Retention cleanup failed: %s", err.message);
       }
     });
-  });
+  }, cronOptions);
 
   // Job 6: Periodic reconciliation of published-but-unprocessed outbox events every 15 minutes
   cron.schedule("*/15 * * * *", async () => {
@@ -173,7 +214,7 @@ export function initCron() {
         logger.error("CRON: Stalled job reconciliation failed: %s", err.message);
       }
     });
-  });
+  }, cronOptions);
 
   // Annual leave entitlement initialization follows each tenant's configured FY timezone.
   cron.schedule("*/15 * * * *", async () => {
@@ -181,7 +222,7 @@ export function initCron() {
       const { default: financialLeaveService } = await import("../services/financial-leave.service.js");
       await financialLeaveService.processDueResets();
     });
-  });
+  }, cronOptions);
 
   // Poll Expo push receipts every 10 minutes to reconcile SENT -> RECEIPT_OK / FAILED and clean dead tokens
   cron.schedule("*/10 * * * *", async () => {
@@ -189,7 +230,15 @@ export function initCron() {
       const { pushService } = await import("../services/push.service.js");
       await pushService.pollExpoPushReceipts({ minAgeMinutes: 5, limit: 200 });
     });
-  });
+  }, cronOptions);
+
+  // Auto-publish scheduled time-based holiday announcements when due (every minute)
+  cron.schedule("* * * * *", async () => {
+    await runWithLock("time_holiday_scheduled_publish", 55, async () => {
+      const { default: timeHolidayService } = await import("../services/time-holiday.service.js");
+      await timeHolidayService.processDueScheduledAnnouncements();
+    });
+  }, cronOptions);
 
   logger.info("Background cron jobs scheduled successfully.");
 }

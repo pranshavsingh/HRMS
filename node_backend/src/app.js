@@ -12,6 +12,10 @@ import leaveRoutes from "./routes/leave.routes.js";
 import financialLeaveRoutes from "./routes/financial-leave.routes.js";
 import shiftRoutes from "./routes/shift.routes.js";
 import companyHolidayRoutes from "./routes/company-holiday.routes.js";
+import timeHolidayRoutes from "./routes/time-holiday.routes.js";
+import faceProfilesRoutes from "./routes/face-profiles.routes.js";
+import kiosksRoutes from "./routes/kiosks.routes.js";
+import kioskAttendanceRoutes from "./routes/kiosk-attendance.routes.js";
 import companyPolicyRoutes from "./routes/company-policy.routes.js";
 import weeklyOffPolicyRoutes from "./routes/weekly-off-policy.routes.js";
 import shiftAssignmentRoutes from "./routes/shift-assignment.routes.js";
@@ -142,12 +146,16 @@ export function createApp() {
 
   // Versioned API v1 Routes
   app.use("/api/v1/auth", accountsRoutes);
+  app.use("/api/v1/attendance/kiosk", kioskAttendanceRoutes);
   app.use("/api/v1/attendance", attendanceRoutes);
   app.use("/api/v1/leave", leaveRoutes);
   app.use("/api/v1/leave/policy", financialLeaveRoutes);
   app.use("/api/v1/shifts", shiftRoutes);
   app.use("/api/v1/workforce/shifts", shiftRoutes);
   app.use("/api/v1/workforce/holidays", companyHolidayRoutes);
+  app.use("/api/v1/workforce/time-holidays", timeHolidayRoutes);
+  app.use("/api/v1/workforce/face-profiles", faceProfilesRoutes);
+  app.use("/api/v1/workforce/kiosks", kiosksRoutes);
   app.use("/api/v1/workforce/policies", companyPolicyRoutes);
   app.use("/api/v1/workforce/weekly-off-policies", weeklyOffPolicyRoutes);
   app.use("/api/v1/workforce/assignments", shiftAssignmentRoutes);
@@ -165,12 +173,16 @@ export function createApp() {
 
   // Backward compatibility fallback routes
   app.use("/api/auth", accountsRoutes);
+  app.use("/api/attendance/kiosk", kioskAttendanceRoutes);
   app.use("/api/attendance", attendanceRoutes);
   app.use("/api/leave", leaveRoutes);
   app.use("/api/leave/policy", financialLeaveRoutes);
   app.use("/api/shifts", shiftRoutes);
   app.use("/api/workforce/shifts", shiftRoutes);
   app.use("/api/workforce/holidays", companyHolidayRoutes);
+  app.use("/api/workforce/time-holidays", timeHolidayRoutes);
+  app.use("/api/workforce/face-profiles", faceProfilesRoutes);
+  app.use("/api/workforce/kiosks", kiosksRoutes);
   app.use("/api/workforce/policies", companyPolicyRoutes);
   app.use("/api/workforce/weekly-off-policies", weeklyOffPolicyRoutes);
   app.use("/api/workforce/assignments", shiftAssignmentRoutes);

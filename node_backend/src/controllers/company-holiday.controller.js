@@ -30,8 +30,3 @@ export const remove = asyncHandler(async (req, res) => {
   const result = await companyHolidayService.delete(req.tenantId, req.params.id, req.user, req.ip);
   res.json(result);
 });
-
-export const tenants = asyncHandler(async (_req, res) => {
-  const tenants = await companyHolidayService.listTenants();
-  res.json({ tenants });
-});

@@ -57,6 +57,16 @@ export const config = {
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
   vapidSubject: process.env.VAPID_SUBJECT || "mailto:admin@hrms.local",
+
+  // Biometric Face Recognition & Plant Kiosk
+  faceEncryptionKey: process.env.FACE_DESCRIPTOR_ENCRYPTION_KEY || "",
+  faceMatchMaxDistance: Number(process.env.FACE_MATCH_MAX_DISTANCE || 0.48),
+  faceMatchMinMargin: Number(process.env.FACE_MATCH_MIN_MARGIN || 0.06),
+  faceModelVersion: process.env.FACE_MODEL_VERSION || "vladmandic_face_recognition_v1",
+  kioskConfirmationTtlSeconds: Number(process.env.KIOSK_CONFIRMATION_TTL_SECONDS || 60),
+  kioskScanCooldownSeconds: Number(process.env.KIOSK_SCAN_COOLDOWN_SECONDS || 60),
+  kioskPinMaxAttempts: Number(process.env.KIOSK_PIN_MAX_ATTEMPTS || 5),
+  kioskPinLockoutMinutes: Number(process.env.KIOSK_PIN_LOCKOUT_MINUTES || 15),
 };
 
 export function validateProductionEnv(env = process.env) {

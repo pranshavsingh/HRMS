@@ -7,7 +7,26 @@ import api from "../services/api";
 import { useRealtime } from "../context/RealtimeContext";
 import { formatCompanyDate } from "../utils/date";
 
-type Holiday = { id: number; name: string; holiday_date: string; description?: string | null; is_optional?: boolean };
+type Holiday = {
+  id: number;
+  name: string;
+  holiday_date: string;
+  description?: string | null;
+  is_optional?: boolean;
+  is_time_based?: boolean;
+  effective_start_time?: string;
+  scope_type?: string;
+};
+
+function formatTime12(timeStr?: string) {
+  if (!timeStr) return "";
+  const [hStr, mStr] = String(timeStr).split(":");
+  const h = parseInt(hStr, 10) || 0;
+  const m = parseInt(mStr, 10) || 0;
+  const ampm = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+}
 const monthRange = (date: Date) => ({
   from: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`,
   to: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()).padStart(2, "0")}`,
@@ -23,7 +42,11 @@ export default function HolidaysScreen() {
     if (showLoading) setLoading(true);
     setError("");
     try {
-      const response = await api.get("/v1/workforce/holidays", { params: monthRange(month) });
+      const range = monthRange(month);
+      const [response, timeRes] = await Promise.all([
+        api.get("/v1/workforce/holidays", { params: range }),
+        api.get("/v1/workforce/time-holidays", { params: range }).catch(() => ({ data: { announcements: [] } })),
+      ]);
       const items = Array.isArray(response.data?.holidays)
         ? response.data.holidays
         : Array.isArray(response.data?.data)
@@ -31,7 +54,18 @@ export default function HolidaysScreen() {
         : Array.isArray(response.data)
         ? response.data
         : [];
-      setHolidays(items);
+      const timeItems = Array.isArray(timeRes.data?.announcements)
+        ? timeRes.data.announcements.map((a: any) => ({
+            id: `th-${a.id}`,
+            name: a.title,
+            holiday_date: a.holiday_date,
+            description: a.description,
+            is_time_based: true,
+            effective_start_time: a.effective_start_time,
+            scope_type: a.scope_type,
+          }))
+        : [];
+      setHolidays([...timeItems, ...items]);
     } catch (err: any) {
       const errMsg =
         err?.response?.data?.error ||
@@ -46,6 +80,7 @@ export default function HolidaysScreen() {
   useRealtime("holiday:created", () => load());
   useRealtime("holiday:updated", () => load());
   useRealtime("holiday:deleted", () => load());
+  useRealtime("time_holiday:updated", () => load());
   useRealtime("realtime:connected", () => load());
   useFocusEffect(useCallback(() => { load(true); }, [load]));
 
@@ -85,7 +120,13 @@ export default function HolidaysScreen() {
                   {item.description || (item.is_optional ? "Optional holiday" : "Company holiday")}
                 </Text>
               </View>
-              {item.is_optional ? <Text style={styles.badge}>Optional</Text> : null}
+              {item.is_time_based ? (
+                <Text style={[styles.badge, { backgroundColor: "#ECFDF3", color: "#027A48" }]}>
+                  From {formatTime12(item.effective_start_time)}
+                </Text>
+              ) : item.is_optional ? (
+                <Text style={styles.badge}>Optional</Text>
+              ) : null}
             </View>
           );
         }}

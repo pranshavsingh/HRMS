@@ -54,17 +54,19 @@ try {
     }
   }
 
-  // Ensure default test user exists if table is empty (for CI test execution)
-  const [users] = await conn.query("SELECT id FROM accounts_user WHERE username = 'admin' LIMIT 1");
-  if (users.length === 0) {
-    const bcrypt = await import("bcryptjs");
-    const hashed = await bcrypt.default.hash("AdminPassword123!", 12);
-    await conn.query(
-      `INSERT INTO accounts_user (password, username, first_name, last_name, email, is_superuser, is_staff, is_active, date_joined, role)
-       VALUES (?, 'admin', 'System', 'Admin', 'admin@hrms.internal', 1, 1, 1, NOW(), 'superadmin')`,
-      [hashed]
-    );
-    console.log("Seeded default test admin user.");
+  // Ensure default test user exists only in non-production environments (or when explicitly requested)
+  if (process.env.NODE_ENV !== "production" || process.env.SEED_DEFAULT_ADMIN === "true") {
+    const [users] = await conn.query("SELECT id FROM accounts_user WHERE username = 'admin' LIMIT 1");
+    if (users.length === 0) {
+      const bcrypt = await import("bcryptjs");
+      const hashed = await bcrypt.default.hash("AdminPassword123!", 12);
+      await conn.query(
+        `INSERT INTO accounts_user (password, username, first_name, last_name, email, is_superuser, is_staff, is_active, date_joined, role)
+         VALUES (?, 'admin', 'System', 'Admin', 'admin@hrms.internal', 1, 1, 1, NOW(), 'superadmin')`,
+        [hashed]
+      );
+      console.log("Seeded default test admin user.");
+    }
   }
 
   console.log("MySQL schema initialized successfully.");

@@ -33,6 +33,7 @@ import { useRealtime } from "../context/RealtimeContext";
 import { useSite } from "../context/SiteContext";
 import LocationDisplay from "../components/common/LocationDisplay";
 import { useAuth } from "../context/AuthContext";
+import FaceEnrollmentModal from "../components/FaceEnrollmentModal";
 
 const documentLabels = [
   { key: "photo_copy", label: "Photo Copy", required: true },
@@ -158,6 +159,7 @@ export default function Employees() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [biometricEmployee, setBiometricEmployee] = useState(null);
   const [roleFilter, setRoleFilter] = useState("all");
   const [teamFilter, setTeamFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -1462,6 +1464,18 @@ export default function Employees() {
                               <Eye size={16} />
                             </button>
 
+                            {/* Biometrics / Kiosk PIN Button */}
+                            {canManage(employee.role) && (
+                              <button
+                                type="button"
+                                onClick={() => setBiometricEmployee(employee)}
+                                title="Kiosk Face Enrollment & PIN"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-cyan-50 hover:text-cyan-700 transition"
+                              >
+                                <ShieldCheck size={15} />
+                              </button>
+                            )}
+
                             {/* Edit Button */}
                             {canManage(employee.role) && (
                               <button
@@ -1639,6 +1653,14 @@ export default function Employees() {
             setMapPickerTarget(null);
           }}
           onClose={() => setMapPickerTarget(null)}
+        />
+      )}
+
+      {biometricEmployee && (
+        <FaceEnrollmentModal
+          employee={biometricEmployee}
+          onClose={() => setBiometricEmployee(null)}
+          onSaved={loadData}
         />
       )}
 

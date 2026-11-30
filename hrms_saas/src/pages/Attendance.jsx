@@ -102,6 +102,7 @@ export default function Attendance() {
   // Attendance status & duration timer
   const [activePunch, setActivePunch] = useState(null);
   const [activeLoading, setActiveLoading] = useState(true);
+  const [statusError, setStatusError] = useState("");
   const [elapsedTime, setElapsedTime] = useState("");
 
   const cameraOn = cameraState === "starting" || cameraState === "ready" || cameraState === "capturing";
@@ -110,8 +111,10 @@ export default function Attendance() {
     try {
       const res = await API.get("/attendance/status/");
       setActivePunch(res.data);
+      setStatusError("");
     } catch (err) {
       console.error("Error fetching punch status:", err);
+      setStatusError(err.response?.data?.detail || err.response?.data?.message || "Unable to verify current attendance status. Please retry.");
     } finally {
       setActiveLoading(false);
     }
@@ -513,6 +516,7 @@ export default function Attendance() {
         mediaStream.getTracks().forEach((track) => track.stop());
       }
       stopCamera();
+      setType(punchType);
 
       let userMsg = "Failed to initialize camera or location.";
       if (err.name === "NotAllowedError") {
@@ -904,6 +908,22 @@ export default function Attendance() {
               {activeLoading ? (
                 <div className="py-8 text-center text-slate-500 text-sm">
                   Loading attendance status...
+                </div>
+              ) : statusError ? (
+                <div className="mt-6 flex flex-col items-center justify-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700">
+                  <XCircle size={32} />
+                  <span className="text-sm font-semibold">Could not load attendance status</span>
+                  <p className="text-xs">{statusError}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveLoading(true);
+                      fetchStatus();
+                    }}
+                    className="rounded-xl bg-rose-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-800"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : modelError ? (
                 <div className="mt-6 flex flex-col items-center justify-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700">

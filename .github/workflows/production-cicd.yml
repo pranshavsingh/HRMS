@@ -80,9 +80,45 @@ jobs:
           npm run check
           npm run db:init:mysql
           npm run db:migrate
+          npm run db:migrate
+          npm run test:unit
+          npm run test:auth
           npm run test:security
           npm run test:phase2
           npm run test:phase3
+
+      - name: Staging Backup & Restore Drill (Disposable MySQL 8.0)
+        env:
+          NODE_ENV: test
+          DB_CLIENT: mysql
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root_ci_password_strong_123
+          MYSQL_DATABASE: hrms_ci_test
+          DISPOSABLE_RESTORE_DB: hrms_restore_drill
+          BACKUP_ENCRYPTION_KEY: 7e3c3fd7e9992ed3e0827cd4619e8edd4c531353efdf2e751a797378c7741852
+        run: |
+          sudo apt-get update && sudo apt-get install -y mysql-client
+          cd node_backend
+          node scripts/backup-restore-drill.js
+
+      - name: Validate Docker Compose & Nginx Security Headers
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password_placeholder
+          MYSQL_PASSWORD: ci_mysql_password_placeholder
+          JWT_SECRET: super_secure_ci_test_jwt_secret_with_32_characters_min
+          OTP_SECRET: super_secure_ci_test_otp_secret_with_32_characters_min
+          OUTBOX_ENCRYPTION_KEY: 7e3c3fd7e9992ed3e0827cd4619e8edd4c531353efdf2e751a797378c7741852
+        run: |
+          docker compose -f docker-compose.prod.yml config -q
+          docker build -t hrms-frontend-ci ./hrms_saas
+          docker run -d --name hrms-nginx-ci -p 18080:80 hrms-frontend-ci
+          trap "docker rm -f hrms-nginx-ci || true" EXIT
+          sleep 2
+          curl -sI http://127.0.0.1:18080/ | grep -i "X-Frame-Options"
+          curl -sI http://127.0.0.1:18080/ | grep -i "X-Content-Type-Options"
+          curl -sI http://127.0.0.1:18080/ | grep -i "Content-Security-Policy"
 
       - name: Install, lint, and build Frontend
         run: |
@@ -90,6 +126,13 @@ jobs:
           npm ci
           npm run lint
           npm run build
+
+      - name: Install, typecheck, and lint Mobile
+        run: |
+          cd hrms_mobile
+          npm ci
+          npx tsc --noEmit
+          npm run lint
 
   build-and-push:
     name: Build & Push Private GHCR Images

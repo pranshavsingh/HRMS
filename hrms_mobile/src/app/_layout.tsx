@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Alert, AppState, AppStateStatus, StyleSheet, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { RealtimeProvider, useRealtime } from "../context/RealtimeContext";
 import { NotificationProvider } from "../context/NotificationContext";
@@ -37,16 +38,36 @@ function InitialLayout() {
   useEffect(() => {
     if (isLoading) return;
 
-    const segs = segments as string[];
-    const isLoginScreen = segs.length === 0 || segs[0] === "index" || segs[0] === "";
+    let cancelled = false;
+    (async () => {
+      const segs = segments as string[];
+      const isLoginScreen = segs.length === 0 || segs[0] === "index" || segs[0] === "";
+      const isKioskScreen = segs[0] === "kiosk";
 
-    if (!isAuthenticated && !isLoginScreen) {
-      // Redirect unauthenticated user trying to access protected screen to login
-      router.replace("/");
-    } else if (isAuthenticated && isLoginScreen) {
-      // Redirect authenticated user away from login page to dashboard
-      router.replace("/(tabs)/dashboard");
-    }
+      const kioskToken = await SecureStore.getItemAsync("hrms_kiosk_device_token");
+      if (cancelled) return;
+
+      if (kioskToken) {
+        if (!isKioskScreen) {
+          router.replace("/kiosk" as any);
+        }
+        return;
+      }
+
+      if (isKioskScreen) return;
+
+      if (!isAuthenticated && !isLoginScreen) {
+        // Redirect unauthenticated user trying to access protected screen to login
+        router.replace("/");
+      } else if (isAuthenticated && isLoginScreen) {
+        // Redirect authenticated user away from login page to dashboard
+        router.replace("/(tabs)/dashboard");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated, isLoading, segments, router]);
 
   if (isLoading) {
@@ -60,6 +81,7 @@ function InitialLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="kiosk" options={{ gestureEnabled: false, headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="profile" options={{ headerShown: true, title: "Profile Details", headerStyle: { backgroundColor: "#F6F8FC" }, headerTintColor: "#152238", headerTitleStyle: { fontWeight: "700" } }} />
       <Stack.Screen name="holidays" options={{ headerShown: true, title: "Holiday Calendar", headerStyle: { backgroundColor: "#F6F8FC" }, headerTintColor: "#152238", headerTitleStyle: { fontWeight: "700" } }} />

@@ -8,7 +8,10 @@ export function useReverseGeocode(
   longitude: number | string | null | undefined
 ): { status: GeocodeHookStatus; location: ResolvedLocation | null } {
   const parsed = parseCoords(latitude, longitude);
-  const validKey = parsed.status === "valid" ? parsed.key : null;
+  const isValid = parsed.status === "valid";
+  const validKey = isValid ? parsed.key : null;
+  const validLat = isValid ? parsed.lat : null;
+  const validLng = isValid ? parsed.lng : null;
 
   const [resolvedState, setResolvedState] = useState<{
     key: string;
@@ -17,22 +20,22 @@ export function useReverseGeocode(
   } | null>(null);
 
   useEffect(() => {
-    if (parsed.status !== "valid") return;
+    if (!validKey || validLat === null || validLng === null) return;
     let active = true;
 
-    reverseGeocode(parsed.lat, parsed.lng).then((res) => {
+    reverseGeocode(validLat, validLng).then((res) => {
       if (!active) return;
       if (res.status === "resolved" && res.data?.formatted_address) {
-        setResolvedState({ key: parsed.key, status: "resolved", location: res.data });
+        setResolvedState({ key: validKey, status: "resolved", location: res.data });
       } else {
-        setResolvedState({ key: parsed.key, status: "unavailable", location: res.data || null });
+        setResolvedState({ key: validKey, status: "unavailable", location: res.data || null });
       }
     });
 
     return () => {
       active = false;
     };
-  }, [validKey, parsed.status === "valid" ? parsed.lat : null, parsed.status === "valid" ? parsed.lng : null]);
+  }, [validKey, validLat, validLng]);
 
   if (parsed.status === "missing") return { status: "missing", location: null };
   if (parsed.status === "invalid") return { status: "invalid", location: null };

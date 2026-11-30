@@ -12,11 +12,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Eye, EyeOff } from "lucide-react-native";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -48,7 +50,7 @@ export default function LoginScreen() {
       if (!result.success) {
         setErrorMsg(result.error || "Login failed");
       }
-    } catch (err: any) {
+    } catch {
       setErrorMsg("Connection error");
     } finally {
       setLoading(false);
@@ -148,7 +150,7 @@ export default function LoginScreen() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.headerSection}>
-            <Text style={styles.logoText}>HRMS Mobile</Text>
+            <Text style={styles.logoText}>HRMS</Text>
             <Text style={styles.subtitleText}>Secure Workforce Portal</Text>
           </View>
 
@@ -355,6 +357,15 @@ export default function LoginScreen() {
               </>
             )}
           </View>
+
+          <TouchableOpacity
+            style={{ marginTop: 18, alignItems: "center", paddingVertical: 10 }}
+            onPress={() => router.push("/kiosk" as any)}
+          >
+            <Text style={{ color: "#38bdf8", fontSize: 13, fontWeight: "700" }}>
+              Plant Kiosk Attendance Mode →
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

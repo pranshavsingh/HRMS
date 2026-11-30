@@ -126,12 +126,10 @@ export const leaveService = {
   async applyLeave(userId, leaveType, fromDate, toDate, reason, tenantId = 1, confirmInsufficient = false, confirmedSnapshot = {}) {
     const requestedDays = leaveDays(fromDate, toDate);
     const result = await db.transaction(async (tx) => {
-      const user = await db.get("SELECT id, is_active FROM accounts_user WHERE id = ? FOR UPDATE", [userId], tx);
+      const user = await db.get("SELECT id, is_active FROM accounts_user WHERE id = ? AND deleted_at IS NULL FOR UPDATE", [userId], tx);
       if (!user || !user.is_active) {
         throw new AppError("Active user account required", 400);
       }
-      const tenantMembership = await db.get("SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id=? AND user_id=? AND is_active=1", [tenantId, userId], tx);
-      if (!tenantMembership) throw new AppError("User is not part of this organization", 403);
 
       const profile = await tx.get("SELECT user_id,joining_date,team_name,designation FROM accounts_employeeprofile WHERE user_id=? FOR UPDATE", [userId]);
       const portions = await financialLeaveService.splitFinancialYearDays(tenantId, fromDate, toDate, tx);
@@ -550,7 +548,7 @@ export const leaveService = {
       if (!leave) {
         throw new AppError("Leave request not found", 404);
       }
-      const member = await tx.get("SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id=? AND user_id=? AND is_active=1", [tenantId, leave.user_id]);
+      const member = await tx.get("SELECT 1 AS present FROM accounts_user WHERE id=? AND is_active=1 AND deleted_at IS NULL", [leave.user_id]);
       if (!member) throw new AppError("Leave request not found in this organization", 404);
 
       let matchingTeam = false;
@@ -692,8 +690,7 @@ export const leaveService = {
     if (expiry && expiry < effective) throw new AppError("Expiry date must be on or after the effective date", 400);
     await siteService.ensureEmployeeVisible(tenantId, actor, employeeId);
     const result = await db.transaction(async (tx) => {
-      const member = await tx.get(`SELECT u.role FROM workforce_user_tenant w
-        JOIN accounts_user u ON u.id=w.user_id WHERE w.tenant_id=? AND w.user_id=? AND w.is_active=1 AND u.is_active=1`, [tenantId, employeeId]);
+      const member = await tx.get("SELECT role FROM accounts_user WHERE id=? AND is_active=1 AND deleted_at IS NULL", [employeeId]);
       if (!member) throw new AppError("Employee not found in this organization", 404);
       if (member.role !== "employee") throw new AppError("Concessions can only be granted to employee accounts", 400);
       await tx.get("SELECT user_id FROM accounts_employeeprofile WHERE user_id=? FOR UPDATE", [employeeId]);

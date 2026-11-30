@@ -1,4 +1,5 @@
 import { db } from "../db/index.js";
+import { AppError } from "../middleware/errorHandler.js";
 
 export const attendanceRepository = {
   async findOpenAttendance(userId, tx = null, forUpdate = false) {
@@ -338,8 +339,18 @@ export const attendanceRepository = {
   },
 
   async insertOrUpdateLeaveAttendance(userId, date, tx = null, siteId = null, tenantId = 1) {
-    const existing = await db.get("SELECT id FROM attendance_attendance WHERE tenant_id=? AND user_id=? AND date=?", [tenantId, userId, date], tx);
+    const existing = await db.get(
+      "SELECT id, status, punch_in_time, punch_out_time FROM attendance_attendance WHERE tenant_id=? AND (work_date=? OR date=?) AND user_id=? LIMIT 1",
+      [tenantId, date, date, userId],
+      tx
+    );
     if (existing) {
+      if (existing.punch_in_time != null && existing.status !== "rejected") {
+        throw new AppError(
+          `Cannot approve leave for ${date}: employee already has an attendance punch recorded on this date.`,
+          409
+        );
+      }
       await db.run(
         `UPDATE attendance_attendance 
          SET status='leave', punch_in_status='leave', punch_out_status='leave', site_id=?,

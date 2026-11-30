@@ -7,7 +7,7 @@ WORKDIR /app
 
 # Cache package dependencies
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 
 # Copy project files
 COPY . .

@@ -143,8 +143,8 @@ export const siteService = {
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(effectiveFrom))) throw new AppError("effective_from must be a YYYY-MM-DD date", 400);
     const membership = await executor.get(
-      "SELECT user_id, role FROM workforce_user_tenant WHERE tenant_id = ? AND user_id = ? AND is_active = 1 FOR UPDATE",
-      [tenantId, userId]
+      "SELECT id AS user_id, role FROM accounts_user WHERE id = ? AND is_active = 1 AND deleted_at IS NULL FOR UPDATE",
+      [userId]
     );
     if (!membership) throw new AppError("Employee is not active in this organization", 404);
     const site = await executor.get("SELECT id FROM workforce_site WHERE tenant_id = ? AND id = ? AND is_active = 1", [tenantId, siteId]);
@@ -192,7 +192,6 @@ export const siteService = {
       `SELECT esa.id, esa.user_id, esa.site_id, esa.effective_from, esa.effective_to,
               u.username, u.first_name, u.last_name, u.role
        FROM workforce_employee_site_assignment esa
-       JOIN workforce_user_tenant wut ON wut.tenant_id=esa.tenant_id AND wut.user_id=esa.user_id
        JOIN accounts_user u ON u.id=esa.user_id
        WHERE esa.tenant_id=? AND esa.site_id=?
        ORDER BY esa.effective_from DESC, esa.id DESC`,
@@ -203,8 +202,8 @@ export const siteService = {
 
   async grantSiteAccess(tenantId, userId, siteId, actor) {
     const membership = await db.get(
-      "SELECT role FROM workforce_user_tenant WHERE tenant_id = ? AND user_id = ? AND is_active = 1",
-      [tenantId, userId]
+      "SELECT role FROM accounts_user WHERE id = ? AND is_active = 1 AND deleted_at IS NULL",
+      [userId]
     );
     if (!membership || !["hr", "manager"].includes(membership.role)) throw new AppError("Site access can only be granted to an active HR user or manager", 400);
     const site = await db.get("SELECT id FROM workforce_site WHERE tenant_id = ? AND id = ? AND is_active = 1", [tenantId, siteId]);
@@ -266,7 +265,7 @@ export const siteService = {
   },
 
   async ensureEmployeeVisible(tenantId, actor, employeeId, { requireDirectReport = false, workDate = ymd() } = {}) {
-    const member = await db.get("SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id=? AND user_id=?", [tenantId, employeeId]);
+    const member = await db.get("SELECT 1 AS present FROM accounts_user WHERE id=? AND deleted_at IS NULL", [employeeId]);
     if (!member) throw new AppError("Employee not found in this organization", 404);
     if (Number(actor.id) === Number(employeeId)) return true;
     if (GLOBAL_ROLES.has(actor.role) || actor.role === "hr") return true;

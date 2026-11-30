@@ -23,10 +23,10 @@ if [ -n "$MYSQL_HOST" ]; then
   echo "[Entrypoint] MySQL connection verified."
 fi
 
-# Run schema initialization & migrations on the API service (skip in worker)
-if [ "$RUN_MIGRATIONS" = "true" ] || [ "$IS_WORKER" != "true" ]; then
+# Run schema initialization & migrations on the API service (skip in worker or when RUN_MIGRATIONS=false)
+if [ "$RUN_MIGRATIONS" != "false" ] && [ "$IS_WORKER" != "true" ]; then
   echo "[Entrypoint] Verifying base schema..."
-  npm run db:init:mysql || true
+  npm run db:init:mysql
 
   echo "[Entrypoint] Applying pending database migrations..."
   npm run db:migrate

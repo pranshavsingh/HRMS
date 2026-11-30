@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,7 +20,6 @@ import { acquireBestMobileGpsPosition } from "../../services/locationService";
 import { WebView } from "react-native-webview";
 import { 
   Camera, 
-  MapPin, 
   Clock3, 
   ShieldCheck, 
   AlertTriangle, 
@@ -480,13 +480,17 @@ export default function PunchScreen() {
 
   const pendingCoordsRef = useRef<any>(null);
 
+  const [statusError, setStatusError] = useState<string>("");
+
   // Fetch status of the current day
   const fetchStatus = async () => {
     try {
       const res = await api.get("/attendance/status/");
       setActivePunch(res.data);
-    } catch (err) {
+      setStatusError("");
+    } catch (err: any) {
       console.error("Error fetching punch status:", err);
+      setStatusError(err?.response?.data?.detail || err?.response?.data?.message || "Unable to load attendance status. Please retry.");
     } finally {
       setActiveLoading(false);
     }
@@ -770,11 +774,50 @@ export default function PunchScreen() {
     }
   };
 
+  // Close camera & abort GPS cleanly on Android hardware Back press
+  useEffect(() => {
+    if (!cameraOn) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      cancelPunch();
+      return true;
+    });
+    return () => sub.remove();
+  }, [cameraOn]);
+
   if (activeLoading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#10b981" />
       </View>
+    );
+  }
+
+  if (statusError && !cameraOn) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <AlertTriangle size={36} color="#f43f5e" />
+        <Text style={{ color: "#f8fafc", fontSize: 16, fontWeight: "700", marginTop: 12 }}>
+          Unable to Load Attendance Status
+        </Text>
+        <Text style={{ color: "#cbd5e1", fontSize: 13, textAlign: "center", marginTop: 6, paddingHorizontal: 24 }}>
+          {statusError}
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            setActiveLoading(true);
+            void fetchStatus();
+          }}
+          style={{
+            marginTop: 16,
+            backgroundColor: "#10b981",
+            paddingHorizontal: 20,
+            paddingVertical: 10,
+            borderRadius: 10,
+          }}
+        >
+          <Text style={{ color: "#ffffff", fontWeight: "700" }}>Retry</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
     );
   }
 

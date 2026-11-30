@@ -394,11 +394,21 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   );
 
   // Handle notification tap navigation (warm + cold start)
+  const handledResponseIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const handleResponse = (response: Notifications.NotificationResponse | null) => {
       if (!response) return;
+      const responseId = response.notification?.request?.identifier || null;
+      if (responseId && handledResponseIdRef.current === responseId) {
+        return;
+      }
+      if (responseId) {
+        handledResponseIdRef.current = responseId;
+      }
+
       const data: any = response.notification?.request?.content?.data || {};
       if (data.notificationId) {
         void api

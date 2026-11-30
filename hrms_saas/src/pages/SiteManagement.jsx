@@ -15,6 +15,7 @@ import API from "../api/axios";
 import { useSite } from "../context/SiteContext";
 import { useAuth } from "../context/AuthContext";
 import Layout from "../components/layout/Layout";
+import KioskManagementPanel from "../components/KioskManagementPanel";
 
 export default function SiteManagement({ embedded = false }) {
   const { sites, refreshSites, loadingSites } = useSite();
@@ -530,6 +531,10 @@ export default function SiteManagement({ embedded = false }) {
             </div>
           </div>
         </div>
+      )}
+
+      {["hr", "admin", "superadmin"].includes(userRole) && (
+        <KioskManagementPanel sites={sites} canManage={["hr", "admin", "superadmin"].includes(userRole)} />
       )}
       </div>
   );

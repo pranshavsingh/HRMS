@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -64,7 +62,7 @@ export default function LeaveScreen() {
     reason: "",
   });
 
-  const [availableLeaveTypes, setAvailableLeaveTypes] = useState<Array<{ leave_code: string; leave_name: string }>>([
+  const [availableLeaveTypes, setAvailableLeaveTypes] = useState<{ leave_code: string; leave_name: string }[]>([
     { leave_code: "casual", leave_name: "CASUAL" },
     { leave_code: "sick", leave_name: "SICK" },
     { leave_code: "paid", leave_name: "PAID" },
@@ -211,7 +209,7 @@ export default function LeaveScreen() {
       const res = await api.post("/leave/apply/", payload);
       Alert.alert("Success", res.data.message || "Leave applied successfully.");
       setForm({
-        leave_type: "casual",
+        leave_type: availableLeaveTypes[0]?.leave_code || "casual",
         from_date: todayStr,
         to_date: todayStr,
         reason: "",

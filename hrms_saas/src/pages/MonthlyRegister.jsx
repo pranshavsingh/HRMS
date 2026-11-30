@@ -399,8 +399,8 @@ export default function MonthlyRegister() {
               {/* Status Pill */}
               <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="text-xs font-bold text-slate-600">Register Status</span>
-                <span className={`px-2.5 py-1 rounded-md text-xs font-black border ${CODE_CONFIG[selectedCell.code]?.bg}`}>
-                  {selectedCell.code} – {CODE_CONFIG[selectedCell.code]?.label}
+                <span className={`px-2.5 py-1 rounded-md text-xs font-black border ${(CODE_CONFIG[selectedCell.code] || CODE_CONFIG["--"]).bg}`}>
+                  {selectedCell.code} – {(CODE_CONFIG[selectedCell.code] || CODE_CONFIG["--"]).label}
                 </span>
               </div>
 

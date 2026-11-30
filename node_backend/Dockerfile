@@ -3,18 +3,18 @@ FROM node:22-alpine
 # Set working directory
 WORKDIR /app
 
-# Install wget for healthcheck and curl
-RUN apk add --no-cache wget curl
+# Install wget, curl, and mariadb-client (provides mysqldump/mysql for full DB backups)
+RUN apk add --no-cache wget curl mariadb-client
 
 # Install production dependencies
 COPY package.json package-lock.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 # Copy application source
 COPY . .
 
-# Ensure directory permissions for uploads and non-root node user
-RUN mkdir -p src/uploads && chown -R node:node /app
+# Ensure directory permissions for uploads, backups, and non-root node user
+RUN mkdir -p src/uploads backups && chown -R node:node /app
 
 # Ensure entrypoint script is executable
 RUN chmod +x /app/docker-entrypoint.sh

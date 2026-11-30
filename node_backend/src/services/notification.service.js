@@ -513,9 +513,8 @@ export const notificationService = {
         const teamMgrs = await db.all(
           `SELECT u.id FROM accounts_user u
            JOIN accounts_employeeprofile ep ON ep.user_id = u.id
-           JOIN workforce_user_tenant wut ON wut.user_id = u.id AND wut.tenant_id = ? AND wut.is_active = 1
            WHERE u.role = 'manager' AND ep.team_name = ? AND u.is_active = 1 AND u.deleted_at IS NULL AND u.id <> ?`,
-          [tenantId, profile.team_name, employeeId]
+          [profile.team_name, employeeId]
         );
         teamMgrs.forEach((m) => approverIds.add(Number(m.id)));
       }
@@ -534,9 +533,8 @@ export const notificationService = {
       const placeholders = globalRoles.map(() => "?").join(", ");
       const admins = await db.all(
         `SELECT u.id FROM accounts_user u
-         JOIN workforce_user_tenant wut ON wut.user_id = u.id AND wut.tenant_id = ? AND wut.is_active = 1
          WHERE u.role IN (${placeholders}) AND u.is_active = 1 AND u.deleted_at IS NULL AND u.id <> ?`,
-        [tenantId, ...globalRoles, employeeId]
+        [...globalRoles, employeeId]
       );
       admins.forEach((a) => approverIds.add(Number(a.id)));
     }

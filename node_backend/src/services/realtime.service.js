@@ -159,12 +159,7 @@ export class RealtimeService {
         }
 
         const user = { ...decoded, id: userId };
-        const requestedTenantId = socket.handshake.auth?.tenantId;
-        const tenant_id = await resolveTenantId({
-          user,
-          headers: requestedTenantId ? { "x-tenant-id": String(requestedTenantId) } : {},
-          query: {},
-        });
+        const tenant_id = await resolveTenantId({ user, headers: {}, query: {} });
         socket.user = { ...user, tenant_id };
         next();
       } catch (err) {

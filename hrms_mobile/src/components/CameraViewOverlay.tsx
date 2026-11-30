@@ -10,7 +10,7 @@ export default function CameraViewOverlay({
   message = "Center your face within the oval",
   status = "neutral",
 }: CameraViewOverlayProps) {
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
 
   const getBorderColor = () => {
     switch (status) {

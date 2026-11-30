@@ -1,31 +1,83 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, MemoryStore } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
 import redisService from "../services/redis.service.js";
 import { config } from "../config/env.js";
 
 /**
- * Enterprise Route-Tiered Rate Limiter
- * - Authenticated requests: Tracked per verified user ID (1,200 req/min) so enterprise corporate office IPs are never blocked
- * - Login endpoint: Tracked per IP (30 attempts / 15 min) to prevent credential stuffing
+ * Dynamic store that delegates to RedisStore whenever Redis is ready,
+ * and falls back to an in-process MemoryStore while Redis is connecting/offline.
+ * Automatically resumes distributed Redis rate limiting once Redis reconnects.
  */
+export class ResilientRedisStore {
+  constructor(prefix) {
+    this.prefix = prefix;
+    this.memoryStore = new MemoryStore();
+    this.redisStore = null;
+    this.options = null;
+  }
+
+  init(options) {
+    this.options = options;
+    this.memoryStore.init(options);
+  }
+
+  _getRedisStore() {
+    if (!redisService.isReady()) return null;
+    if (!this.redisStore) {
+      this.redisStore = new RedisStore({
+        sendCommand: (...args) => redisService.client.call(...args),
+        prefix: this.prefix,
+      });
+      if (this.options && typeof this.redisStore.init === "function") {
+        this.redisStore.init(this.options);
+      }
+    }
+    return this.redisStore;
+  }
+
+  async increment(key) {
+    const rs = this._getRedisStore();
+    if (rs) {
+      try {
+        return await rs.increment(key);
+      } catch {
+        // Fall through to memory store on transient Redis error
+      }
+    }
+    return this.memoryStore.increment(key);
+  }
+
+  async decrement(key) {
+    const rs = this._getRedisStore();
+    if (rs) {
+      try {
+        return await rs.decrement(key);
+      } catch {}
+    }
+    return this.memoryStore.decrement(key);
+  }
+
+  async resetKey(key) {
+    const rs = this._getRedisStore();
+    if (rs) {
+      try {
+        return await rs.resetKey(key);
+      } catch {}
+    }
+    return this.memoryStore.resetKey(key);
+  }
+}
 
 export function createApiLimiter() {
-  const store = redisService.isReady()
-    ? new RedisStore({
-        sendCommand: (...args) => redisService.client.call(...args),
-        prefix: "rl:api:",
-      })
-    : undefined;
-
   return rateLimit({
-    windowMs: 60 * 1000, // 1 minute
-    max: 1200, // 20 requests/second burst ceiling per user
+    windowMs: 60 * 1000,
+    max: 1200,
     standardHeaders: true,
     legacyHeaders: false,
     validate: { keyGeneratorIpFallback: false },
-    store,
+    store: new ResilientRedisStore("rl:api:"),
     keyGenerator: (req) => {
       const auth = req.headers.authorization;
       if (auth && auth.startsWith("Bearer ")) {
@@ -35,7 +87,6 @@ export function createApiLimiter() {
           const uid = decoded.userId || decoded.user_id || decoded.id || decoded.sub;
           if (uid) return `user:${uid}`;
         } catch {
-          // Fall back to full-token SHA-256 hash so invalid/expired tokens don't share a single JWT-header bucket
           return `tok:${crypto.createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
         }
       }
@@ -46,21 +97,26 @@ export function createApiLimiter() {
 }
 
 export function createLoginLimiter() {
-  const store = redisService.isReady()
-    ? new RedisStore({
-        sendCommand: (...args) => redisService.client.call(...args),
-        prefix: "rl:login:",
-      })
-    : undefined;
-
   return rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 30, // 30 attempts per IP per 15 minutes
+    windowMs: 15 * 60 * 1000,
+    max: 30,
     standardHeaders: true,
     legacyHeaders: false,
     validate: { keyGeneratorIpFallback: false },
-    store,
-    keyGenerator: (req) => req.ip || "unknown",
-    message: { error: "Too many login attempts from this IP. Please try again in 15 minutes." },
+    store: new ResilientRedisStore("rl:login:"),
+    message: { error: "Too many login attempts from this IP. Please try again after 15 minutes." },
+  });
+}
+
+export function createKioskLimiter() {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { keyGeneratorIpFallback: false },
+    store: new ResilientRedisStore("rl:kiosk:"),
+    keyGenerator: (req) => (req.kioskDevice ? `kiosk:${req.kioskDevice.id}` : req.ip || "unknown"),
+    message: { error: "Too many kiosk verification attempts. Please wait a moment." },
   });
 }

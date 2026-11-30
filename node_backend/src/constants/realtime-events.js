@@ -53,6 +53,7 @@ export const REALTIME_EVENTS = {
   HOLIDAY_CREATED: "holiday:created",
   HOLIDAY_UPDATED: "holiday:updated",
   HOLIDAY_DELETED: "holiday:deleted",
+  TIME_HOLIDAY_UPDATED: "time_holiday:updated",
 
   // Company & Weekly-off Policies
   POLICY_UPDATED: "policy:updated",

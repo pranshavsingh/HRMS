@@ -569,8 +569,8 @@ export const accountsService = {
     const managerId = role === "employee" && manager ? Number(manager) : null;
     if (managerId) {
       const mgr = await db.get(
-        "SELECT u.id FROM accounts_user u JOIN workforce_user_tenant wut ON wut.user_id = u.id AND wut.tenant_id = ? WHERE u.id = ? AND u.role = 'manager' AND u.is_active = 1 AND u.deleted_at IS NULL",
-        [tenantId, managerId]
+        "SELECT id FROM accounts_user WHERE id = ? AND role = 'manager' AND is_active = 1 AND deleted_at IS NULL",
+        [managerId]
       );
       if (!mgr) {
         throw new AppError("Invalid reporting manager selected. The manager must be an active manager in this organization.", 400);
@@ -1011,8 +1011,6 @@ export const accountsService = {
     if (data.team_name !== undefined && data.team_name !== null) data.team_name = String(data.team_name).trim();
     if (data.designation !== undefined && data.designation !== null) data.designation = String(data.designation).trim();
 
-    const tenantMembership = await db.get("SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id=? AND user_id=?", [tenantId, employeeId]);
-    if (!tenantMembership) throw new AppError("Employee is not part of this organization", 404);
     await siteService.ensureEmployeeVisible(tenantId, actor, employeeId);
 
     if (data.is_active_employee !== undefined) {
@@ -1035,8 +1033,8 @@ export const accountsService = {
           throw new AppError("An employee cannot be their own reporting manager", 400);
         }
         const mgr = await db.get(
-          "SELECT u.id FROM accounts_user u JOIN workforce_user_tenant wut ON wut.user_id = u.id AND wut.tenant_id = ? WHERE u.id = ? AND u.role = 'manager' AND u.is_active = 1 AND u.deleted_at IS NULL",
-          [tenantId, managerId]
+          "SELECT id FROM accounts_user WHERE id = ? AND role = 'manager' AND is_active = 1 AND deleted_at IS NULL",
+          [managerId]
         );
         if (!mgr) {
           throw new AppError("Invalid reporting manager selected. The manager must be an active manager in this organization.", 400);
@@ -1190,15 +1188,8 @@ export const accountsService = {
       throw new AppError("You cannot delete your own account", 400);
     }
     const user = await accountsRepository.findById(userId);
-    if (!user) {
+    if (!user || user.deleted_at) {
       throw new AppError("Employee not found", 404);
-    }
-    const membership = await db.get(
-      "SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id = ? AND user_id = ? AND is_active = 1",
-      [tenantId, userId]
-    );
-    if (!membership) {
-      throw new AppError("Employee not found in this organization", 404);
     }
     await accountsRepository.deleteUser(userId);
     await redisService.del(`user:session:${userId}`);
@@ -1221,8 +1212,8 @@ export const accountsService = {
     if (!document) {
       throw new AppError("Document not found", 404);
     }
-    const membership = await db.get("SELECT 1 AS present FROM workforce_user_tenant WHERE tenant_id=? AND user_id=?", [tenantId, document.user_id]);
-    if (!membership) throw new AppError("Document not found in this organization", 404);
+    const owner = await db.get("SELECT 1 AS present FROM accounts_user WHERE id=? AND deleted_at IS NULL", [document.user_id]);
+    if (!owner) throw new AppError("Document owner not found", 404);
 
     // Delete actual file from storage/Cloudinary
     await storageService.delete(document.file);

@@ -182,10 +182,6 @@ export const companyHolidayService = {
     );
     return { id: Number(holidayId), holiday_date: deleted.holiday_date, message: "Holiday deleted." };
   },
-
-  async listTenants() {
-    return db.all("SELECT id, code, name FROM workforce_tenant WHERE is_active = 1 ORDER BY name ASC, id ASC");
-  },
 };
 
 export default companyHolidayService;

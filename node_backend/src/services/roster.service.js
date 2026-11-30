@@ -663,6 +663,10 @@ export const rosterService = {
     });
     if (!existingTx) {
       realtimeService.emitToTenant(tenantId, "schedule_update", { type: "roster_published", rosterId: Number(rosterHeaderId) });
+      realtimeService.emitToTenant(tenantId, "roster:published", {
+        rosterId: Number(rosterHeaderId),
+        entriesPublished: entries.length,
+      });
       void notificationService.safeNotify(async () => {
         const users = await db.all(
           `SELECT DISTINCT user_id FROM workforce_roster_entry WHERE roster_header_id = ? AND tenant_id = ?`,

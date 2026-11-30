@@ -2,8 +2,6 @@ import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
-  Alert,
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -23,9 +21,7 @@ import {
   AlertCircle, 
   Clock3, 
   Timer, 
-  CalendarDays,
   ShieldCheck,
-  Briefcase,
   ChevronRight
 } from "lucide-react-native";
 

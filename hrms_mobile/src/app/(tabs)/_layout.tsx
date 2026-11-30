@@ -11,7 +11,6 @@ import {
   Fingerprint, 
   Calendar, 
   CalendarClock,
-  History, 
   CheckSquare, 
   Users, 
   TrendingUp, 
@@ -19,8 +18,7 @@ import {
   Contact, 
   FileSpreadsheet, 
   Files,
-  CalendarDays,
-  ChevronLeft
+  CalendarDays
 } from "lucide-react-native";
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
@@ -43,7 +41,6 @@ export default function TabsLayout() {
   }
 
   const role = user?.role || "employee";
-  const isEmployee = role === "employee";
   const isManager = role === "manager";
   const isHR = role === "hr";
   const isAdmin = role === "admin" || role === "superadmin";

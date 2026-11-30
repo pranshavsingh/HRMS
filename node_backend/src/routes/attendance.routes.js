@@ -15,7 +15,7 @@ r.get("/approvals/pending-count", authenticate, authorize(["manager", "hr", "adm
 r.post("/approvals/:approval_id/", authenticate, authorize(["manager", "hr", "admin", "superadmin"]), validate(attendanceApprovalActionSchema), c.approvalAction);
 r.get("/dashboard/", authenticate, c.dashboard);
 r.get("/hr-dashboard/", authenticate, authorize(["hr", "admin", "superadmin"]), c.hrDashboard);
-r.get("/manager-dashboard/", authenticate, authorize(["manager", "superadmin"]), c.managerDashboard);
+r.get("/manager-dashboard/", authenticate, authorize(["manager", "admin", "superadmin"]), c.managerDashboard);
 r.get("/team-analytics/", authenticate, authorize(["manager", "hr", "admin", "superadmin"]), c.teamAnalytics);
 r.get("/team-attendance/", authenticate, authorize(["manager", "hr", "admin", "superadmin"]), c.teamAttendance);
 r.get("/history/", authenticate, c.history);

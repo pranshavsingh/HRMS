@@ -25,10 +25,6 @@ export const companyHolidaysApi = {
     const response = await API.delete(`/v1/workforce/holidays/${id}`, { params });
     return response.data;
   },
-  async tenants() {
-    const response = await API.get("/v1/workforce/holidays/tenants");
-    return response.data;
-  },
 };
 
 export default companyHolidaysApi;

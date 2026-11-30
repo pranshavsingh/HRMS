@@ -1,25 +1,19 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  FlatList,
-  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
 import EmployeeRegisterModal from "../../components/EmployeeRegisterModal";
 import LocationDisplay from "../../components/LocationDisplay";
 import PaginatedFlatList from "../../components/pagination/PaginatedFlatList";
 import { useCursorPagination } from "../../hooks/useCursorPagination";
 import {
-  Contact,
   Search,
-  MapPin,
   User,
   CalendarDays,
 } from "lucide-react-native";

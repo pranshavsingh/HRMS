@@ -10,6 +10,8 @@ import { db } from "../db/index.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { formatDateToYMD } from "./shift-validation.service.js";
 import { rotationService } from "./rotation.service.js";
+import timeHolidayRepository from "../repositories/time-holiday.repository.js";
+import siteService from "./site.service.js";
 
 /**
  * Format Date object to YYYY-MM-DD string in local date.
@@ -449,6 +451,108 @@ export const shiftAttendanceService = {
   },
 
   /**
+   * Resolve applicable published time-based holiday announcement for an employee's shift.
+   * Returns the earliest cutoff that falls strictly before normalShiftEnd.
+   */
+  async resolveApplicableTimeHoliday(
+    { tenantId, userId, siteId = null, workDateStr, shiftStart, normalShiftEnd, isOvernight = false },
+    tx = null
+  ) {
+    if (!tenantId || !workDateStr || !shiftStart || !normalShiftEnd) {
+      return { holidayCutoffApplied: false, effectiveShiftEnd: normalShiftEnd, announcement: null };
+    }
+
+    let resolvedSiteId = siteId != null ? Number(siteId) : null;
+    if (resolvedSiteId == null && userId != null) {
+      resolvedSiteId = await siteService.getEmployeeSiteId(tenantId, userId, workDateStr, tx);
+    }
+
+    const candidates = [];
+    const sameDayRows = await timeHolidayRepository.findPublishedForDateAndSite(
+      tenantId,
+      workDateStr,
+      resolvedSiteId,
+      tx
+    );
+    for (const row of sameDayRows) {
+      const cutoff = createDateTimeFromDateAndTime(workDateStr, row.effective_start_time);
+      if (cutoff) candidates.push({ row, cutoff });
+    }
+
+    if (isOvernight) {
+      const nextDateStr = offsetDateYMD(workDateStr, 1);
+      const nextDayRows = await timeHolidayRepository.findPublishedForDateAndSite(
+        tenantId,
+        nextDateStr,
+        resolvedSiteId,
+        tx
+      );
+      for (const row of nextDayRows) {
+        const cutoff = createDateTimeFromDateAndTime(nextDateStr, row.effective_start_time);
+        if (cutoff && cutoff.getTime() >= shiftStart.getTime()) {
+          candidates.push({ row, cutoff });
+        }
+      }
+    }
+
+    let best = null;
+    for (const item of candidates) {
+      if (item.cutoff.getTime() < normalShiftEnd.getTime()) {
+        if (!best || item.cutoff.getTime() < best.cutoff.getTime()) {
+          best = item;
+        }
+      }
+    }
+
+    if (!best) {
+      return { holidayCutoffApplied: false, effectiveShiftEnd: normalShiftEnd, announcement: null };
+    }
+
+    const effectiveShiftEnd =
+      best.cutoff.getTime() < shiftStart.getTime() ? shiftStart : best.cutoff;
+
+    return {
+      holidayCutoffApplied: true,
+      effectiveShiftEnd,
+      announcement: best.row,
+    };
+  },
+
+  /**
+   * Canonical shortfall helper shared across daily attendance, monthly register,
+   * team analytics, and payroll summaries.
+   */
+  getAttendanceShortfallMetrics(attRow) {
+    if (!attRow || attRow.status !== "approved" || !attRow.punch_out_time) {
+      return { hasShortfall: false, shortfallMinutes: 0, shortfallHours: 0, requiredNetMinutes: null, actualNetMinutes: null };
+    }
+
+    let actualNetMinutes;
+    if (attRow.actual_net_minutes != null) {
+      actualNetMinutes = Number(attRow.actual_net_minutes);
+    } else if (attRow.total_hours != null) {
+      actualNetMinutes = Math.round(Number(attRow.total_hours) * 60);
+    } else {
+      const grossMs = Math.max(0, new Date(attRow.punch_out_time).getTime() - new Date(attRow.punch_in_time).getTime());
+      actualNetMinutes = Math.floor(grossMs / 60000);
+    }
+
+    const requiredNetMinutes =
+      attRow.required_net_minutes != null
+        ? Number(attRow.required_net_minutes)
+        : 480;
+
+    const shortfallMinutes = Math.max(0, requiredNetMinutes - actualNetMinutes);
+    return {
+      hasShortfall: shortfallMinutes > 0,
+      shortfallMinutes,
+      shortfallHours: Number((shortfallMinutes / 60).toFixed(2)),
+      requiredNetMinutes,
+      actualNetMinutes,
+    };
+  },
+
+  /**
    * Evaluate working hours, window-based break deductions, early departure,
    * and net-scheduled overtime calculations for punch-out.
    */
@@ -462,9 +566,18 @@ export const shiftAttendanceService = {
 
     let actualUnpaidBreakMinutes = 0;
     let scheduledUnpaidBreakMinutes = 0;
+    let effectiveScheduledUnpaidBreakMinutes = 0;
     let scheduledNetMinutes = 0;
+    let requiredNetMinutes = 0;
     let shiftVersion = null;
     let policyVersion = null;
+    let effectiveShiftEnd = null;
+    let holidayCutoffApplied = false;
+    let appliedAnnouncement = null;
+    let normalShiftStart = null;
+    let normalShiftEnd = null;
+
+    const workDateStr = formatDateToYMD(attendanceRecord.work_date || attendanceRecord.date);
 
     if (attendanceRecord.shift_version_id) {
       // 1. Fetch shift version details
@@ -485,12 +598,41 @@ export const shiftAttendanceService = {
         [attendanceRecord.shift_version_id]
       );
 
-      const workDateStr = formatDateToYMD(attendanceRecord.work_date);
-
-      // Calculate scheduled unpaid breaks and actual window-based deductions
+      // Resolve normal shift window and applicable time-based holiday cutoff
       if (shiftVersion && shiftVersion.start_time) {
-        const scheduledShiftStart = createDateTimeFromDateAndTime(workDateStr, shiftVersion.start_time);
-        const shiftStartEpoch = scheduledShiftStart ? scheduledShiftStart.getTime() : null;
+        normalShiftStart = createDateTimeFromDateAndTime(workDateStr, shiftVersion.start_time);
+        const isOvernight = Boolean(shiftVersion.is_overnight);
+        const endWorkDateStr = isOvernight ? offsetDateYMD(workDateStr, 1) : workDateStr;
+        normalShiftEnd = shiftVersion.end_time
+          ? createDateTimeFromDateAndTime(endWorkDateStr, shiftVersion.end_time)
+          : (normalShiftStart
+              ? new Date(normalShiftStart.getTime() + Number(shiftVersion.duration_minutes || 480) * 60000)
+              : null);
+
+        if (normalShiftStart && normalShiftEnd) {
+          const holidayResolution = await this.resolveApplicableTimeHoliday(
+            {
+              tenantId: attendanceRecord.tenant_id,
+              userId: attendanceRecord.user_id,
+              siteId: attendanceRecord.site_id,
+              workDateStr,
+              shiftStart: normalShiftStart,
+              normalShiftEnd,
+              isOvernight,
+            },
+            executor
+          );
+          holidayCutoffApplied = holidayResolution.holidayCutoffApplied;
+          effectiveShiftEnd = holidayResolution.effectiveShiftEnd;
+          appliedAnnouncement = holidayResolution.announcement;
+        }
+
+        const shiftStartEpoch = normalShiftStart ? normalShiftStart.getTime() : null;
+        const effectiveEndEpoch = effectiveShiftEnd ? effectiveShiftEnd.getTime() : null;
+        const effectiveGrossMinutes =
+          shiftStartEpoch && effectiveEndEpoch
+            ? Math.max(0, Math.floor((effectiveEndEpoch - shiftStartEpoch) / 60000))
+            : Number(shiftVersion?.duration_minutes || 480);
 
         for (const b of breaks) {
           if (b.break_type === "unpaid") {
@@ -503,25 +645,39 @@ export const shiftAttendanceService = {
               const breakWindowEnd = shiftStartEpoch + (Number(b.end_offset_minutes) * 60000);
 
               if (punchInTime.getTime() < breakWindowEnd && punchOutTime.getTime() > breakWindowStart) {
-                // Actual overlap with this break window
                 const overlapStart = Math.max(punchInTime.getTime(), breakWindowStart);
                 const overlapEnd = Math.min(punchOutTime.getTime(), breakWindowEnd);
                 const overlapMinutes = Math.max(0, Math.floor((overlapEnd - overlapStart) / 60000));
                 actualUnpaidBreakMinutes += Math.min(overlapMinutes, bDuration);
               }
+
+              // Scheduled unpaid breaks overlapping the effective working period [shiftStart, effectiveShiftEnd]
+              if (effectiveEndEpoch && shiftStartEpoch < breakWindowEnd && effectiveEndEpoch > breakWindowStart) {
+                const effOvStart = Math.max(shiftStartEpoch, breakWindowStart);
+                const effOvEnd = Math.min(effectiveEndEpoch, breakWindowEnd);
+                const effOvMins = Math.max(0, Math.floor((effOvEnd - effOvStart) / 60000));
+                effectiveScheduledUnpaidBreakMinutes += Math.min(effOvMins, bDuration);
+              }
             } else {
-              // Fallback if offsets not defined: deduct configured duration once if gross >= duration
               if (grossMinutes >= bDuration) {
                 actualUnpaidBreakMinutes += bDuration;
+              }
+              if (effectiveGrossMinutes >= bDuration) {
+                effectiveScheduledUnpaidBreakMinutes += bDuration;
               }
             }
           }
         }
-      }
 
-      // Scheduled Net Working Duration = Scheduled Gross - Scheduled Unpaid Breaks
-      const scheduledGrossMinutes = Number(shiftVersion?.duration_minutes || 480);
-      scheduledNetMinutes = Math.max(0, scheduledGrossMinutes - scheduledUnpaidBreakMinutes);
+        // Normal Scheduled Net Working Duration = Normal Scheduled Gross - Normal Scheduled Unpaid Breaks
+        const scheduledGrossMinutes = Number(shiftVersion?.duration_minutes || 480);
+        scheduledNetMinutes = Math.max(0, scheduledGrossMinutes - scheduledUnpaidBreakMinutes);
+        requiredNetMinutes = Math.max(0, effectiveGrossMinutes - effectiveScheduledUnpaidBreakMinutes);
+      } else {
+        const scheduledGrossMinutes = Number(shiftVersion?.duration_minutes || 480);
+        scheduledNetMinutes = Math.max(0, scheduledGrossMinutes - scheduledUnpaidBreakMinutes);
+        requiredNetMinutes = scheduledNetMinutes;
+      }
 
       // 3. Fetch applicable policy version
       if (shiftVersion && shiftVersion.policy_version_id) {
@@ -530,6 +686,9 @@ export const shiftAttendanceService = {
           [shiftVersion.policy_version_id]
         );
       }
+    } else {
+      // Unassigned / no shift version: default 480m unless a time-based holiday applies to a 9-to-6 fallback
+      requiredNetMinutes = 480;
     }
 
     // Actual Net Working Duration = Actual Gross - Actual Deducted Unpaid Breaks
@@ -537,34 +696,28 @@ export const shiftAttendanceService = {
     const totalHours = Number((netMinutes / 60.0).toFixed(2));
 
     // ------------------------------------------------------------------------
-    // Early Departure Evaluation
+    // Early Departure Evaluation (against effectiveShiftEnd)
     // ------------------------------------------------------------------------
     let earlyDepartureMinutes = 0;
     let isEarlyDeparture = false;
 
-    if (shiftVersion && shiftVersion.end_time && !attendanceRecord.is_unscheduled) {
-      const workDateStr = formatDateToYMD(attendanceRecord.work_date);
-      const isOvernight = Boolean(shiftVersion.is_overnight);
-      const endWorkDateStr = isOvernight ? offsetDateYMD(workDateStr, 1) : workDateStr;
-      const scheduledEnd = createDateTimeFromDateAndTime(endWorkDateStr, shiftVersion.end_time);
+    const evaluationEnd = effectiveShiftEnd || normalShiftEnd;
+    if (shiftVersion && evaluationEnd && !attendanceRecord.is_unscheduled) {
+      const earlyGrace = shiftVersion.early_departure_grace_minutes !== undefined && shiftVersion.early_departure_grace_minutes !== null
+        ? Number(shiftVersion.early_departure_grace_minutes)
+        : (policyVersion?.early_departure_grace_minutes !== undefined ? Number(policyVersion.early_departure_grace_minutes) : 0);
 
-      if (scheduledEnd) {
-        const earlyGrace = shiftVersion.early_departure_grace_minutes !== undefined && shiftVersion.early_departure_grace_minutes !== null
-          ? Number(shiftVersion.early_departure_grace_minutes)
-          : (policyVersion?.early_departure_grace_minutes !== undefined ? Number(policyVersion.early_departure_grace_minutes) : 0);
+      const graceThresholdTime = evaluationEnd.getTime() - (earlyGrace * 60000);
 
-        const graceThresholdTime = scheduledEnd.getTime() - (earlyGrace * 60000);
-
-        if (punchOutTime.getTime() < graceThresholdTime) {
-          const diffMinutes = Math.floor((scheduledEnd.getTime() - punchOutTime.getTime()) / 60000);
-          earlyDepartureMinutes = Math.max(0, diffMinutes);
-          isEarlyDeparture = true;
-        }
+      if (punchOutTime.getTime() < graceThresholdTime) {
+        const diffMinutes = Math.floor((evaluationEnd.getTime() - punchOutTime.getTime()) / 60000);
+        earlyDepartureMinutes = Math.max(0, diffMinutes);
+        isEarlyDeparture = true;
       }
     }
 
     // ------------------------------------------------------------------------
-    // Overtime Evaluation: Compare Actual Net Duration with Scheduled Net Duration
+    // Overtime Evaluation: Preserve normal scheduled net duration comparison
     // ------------------------------------------------------------------------
     let overtimeMinutes = 0;
     let isOvertime = false;
@@ -580,12 +733,34 @@ export const shiftAttendanceService = {
       }
     }
 
+    const shortfallMinutes = Math.max(0, requiredNetMinutes - netMinutes);
+
+    const holidayCalculationSnapshot = appliedAnnouncement
+      ? {
+          announcement_id: Number(appliedAnnouncement.id),
+          title: appliedAnnouncement.title,
+          holiday_date: workDateStr,
+          effective_start_time: appliedAnnouncement.effective_start_time,
+          scope_type: appliedAnnouncement.scope_type,
+          normal_shift_end: normalShiftEnd ? normalShiftEnd.toISOString() : null,
+          effective_shift_end: effectiveShiftEnd ? effectiveShiftEnd.toISOString() : null,
+          required_net_minutes: requiredNetMinutes,
+          actual_net_minutes: netMinutes,
+          effective_scheduled_unpaid_break_minutes: effectiveScheduledUnpaidBreakMinutes,
+          shortfall_minutes: shortfallMinutes,
+        }
+      : null;
+
     return {
       grossMinutes,
       unpaidBreakMinutes: actualUnpaidBreakMinutes,
       scheduledUnpaidBreakMinutes,
+      effectiveScheduledUnpaidBreakMinutes,
       scheduledNetMinutes,
+      requiredNetMinutes,
       netMinutes,
+      actualNetMinutes: netMinutes,
+      shortfallMinutes,
       totalHours,
       earlyDepartureMinutes,
       isEarlyDeparture,
@@ -595,6 +770,10 @@ export const shiftAttendanceService = {
       overtimeRequiresApproval: Boolean(isOvertime && policyVersion?.overtime_requires_approval),
       shiftName: shiftVersion?.shift_name || null,
       shiftCode: shiftVersion?.shift_code || null,
+      holidayCutoffApplied,
+      timeHolidayAnnouncementId: appliedAnnouncement ? Number(appliedAnnouncement.id) : null,
+      effectiveShiftEndAt: effectiveShiftEnd || null,
+      holidayCalculationSnapshot,
     };
   },
 };

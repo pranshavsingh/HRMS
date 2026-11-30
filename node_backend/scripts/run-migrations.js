@@ -405,6 +405,18 @@ async function runMigrations() {
           stmt = `ALTER TABLE ${cleanTable} ${keptClauses.join(", ")}`;
         }
 
+        // 3. Check if ALTER TABLE ... DROP INDEX <idx> (idempotent MySQL 8.0 compatibility for 033 etc.)
+        const dropIndexMatch = stmt.match(/^ALTER\s+TABLE\s+([`\w]+)\s+DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?([`\w]+)/i);
+        if (dropIndexMatch && !/ADD\s+/i.test(stmt)) {
+          const cleanTable = dropIndexMatch[1].replace(/`/g, "");
+          const cleanIdx = dropIndexMatch[2].replace(/`/g, "");
+          if (!(await indexExists(cleanTable, cleanIdx))) {
+            console.log(`  - Index ${cleanIdx} does not exist on ${cleanTable} (skipped DROP INDEX)`);
+            return;
+          }
+          stmt = stmt.replace(/DROP\s+INDEX\s+IF\s+EXISTS/i, "DROP INDEX");
+        }
+
         try {
           await conn.query(stmt);
         } catch (err) {
@@ -412,6 +424,10 @@ async function runMigrations() {
             console.log("  - Column already exists (skipped duplicate)");
           } else if (err.errno === 1061 || err.code === "ER_DUP_KEYNAME") {
             console.log("  - Index already exists (skipped duplicate)");
+          } else if (err.errno === 1091 || err.code === "ER_CANT_DROP_FIELD_OR_KEY") {
+            console.log("  - Column/index already dropped or missing (skipped DROP)");
+          } else if (err.errno === 1826 || err.code === "ER_FK_DUP_NAME") {
+            console.log("  - Foreign key constraint already exists (skipped duplicate)");
           } else {
             throw err;
           }

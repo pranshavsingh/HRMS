@@ -91,12 +91,45 @@ function fullName(u) {
   return name || u.username || null;
 }
 
-function toHours(punchIn, punchOut, status) {
+export function toHours(punchIn, punchOut, status, storedTotalHours = null) {
   if (status !== "approved" || !punchIn || !punchOut) return 0;
+  if (storedTotalHours != null && Number.isFinite(Number(storedTotalHours)) && Number(storedTotalHours) >= 0) {
+    return Number(Number(storedTotalHours).toFixed(2));
+  }
   const inDate = new Date(dbTimeToIso(punchIn));
   const outDate = new Date(dbTimeToIso(punchOut));
   const diff = (outDate - inDate) / (1000 * 60 * 60);
   return Number(Math.max(0, diff).toFixed(2));
+}
+
+function resolveDateTimeInTimezone(dateYmd, timeHMS, timeZone = process.env.COMPANY_TIMEZONE || "Asia/Kolkata") {
+  const naiveUtc = new Date(`${dateYmd}T${timeHMS}Z`);
+  if (Number.isNaN(naiveUtc.getTime())) return naiveUtc;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(naiveUtc);
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    const tzWallAsUtc = Date.UTC(
+      Number(map.year),
+      Number(map.month) - 1,
+      Number(map.day),
+      Number(map.hour === "24" ? 0 : map.hour),
+      Number(map.minute),
+      Number(map.second)
+    );
+    const offsetMs = tzWallAsUtc - naiveUtc.getTime();
+    return new Date(naiveUtc.getTime() - offsetMs);
+  } catch {
+    return new Date(`${dateYmd}T${timeHMS}+05:30`);
+  }
 }
 
 function distanceMeters(lat1, lng1, lat2, lng2) {
@@ -477,7 +510,8 @@ export const attendanceService = {
   },
 
   async punchIn(userId, latitude, longitude, file, actor, directPath = null, accuracy = null, telemetryMeta = {}) {
-    const relativePath = directPath || (file ? await storageService.store(file, "attendance") : null);
+    const kioskCtx = telemetryMeta?.kioskContext || null;
+    const relativePath = directPath || (file ? await storageService.store(file, "attendance") : (kioskCtx ? "kiosk_verified" : null));
     if (!relativePath) {
       throw new AppError("Photo is required for attendance punch", 400);
     }
@@ -490,24 +524,18 @@ export const attendanceService = {
           throw new AppError("Active user account required", 400);
         }
 
-        const tenantRow = await db.get(
-          "SELECT tenant_id FROM workforce_user_tenant WHERE user_id = ? AND is_active = 1 ORDER BY tenant_id ASC LIMIT 1",
-          [userId],
-          tx
-        );
-        const resolvedTenantId = Number(actor?.tenantId || actor?.tenant_id || tenantRow?.tenant_id || 0);
-        if (!resolvedTenantId) {
-          throw new AppError("Active tenant membership required", 403);
-        }
+        const resolvedTenantId = Number(actor?.tenantId || actor?.tenant_id || 1);
 
         // Validate coordinates, GPS accuracy, and location freshness
-        const gps = validateAndClassifyGpsTelemetry({
-          latitude,
-          longitude,
-          accuracy,
-          locationTimestamp: telemetryMeta?.locationTimestamp,
-          locationProvider: telemetryMeta?.locationProvider,
-        });
+        const gps = kioskCtx
+          ? { lat: Number(latitude || 0), lng: Number(longitude || 0), accuracyMeters: null, locationTs: new Date(), provider: "kiosk" }
+          : validateAndClassifyGpsTelemetry({
+              latitude,
+              longitude,
+              accuracy,
+              locationTimestamp: telemetryMeta?.locationTimestamp,
+              locationProvider: telemetryMeta?.locationProvider,
+            });
 
         // 2. Check approved leave under lock
         const todayStr = getCompanyLocalDateString();
@@ -537,7 +565,7 @@ export const attendanceService = {
           throw new AppError("Already punched in", 400);
         }
 
-        const punchInOutside = await isOutsideAllottedArea(userId, latitude, longitude, tx);
+        const punchInOutside = kioskCtx?.skipGeofence ? false : await isOutsideAllottedArea(userId, latitude, longitude, tx);
         let reviewers = [];
         if (punchInOutside) {
           reviewers = await approvalRouteForUser(userId, tx);
@@ -560,7 +588,7 @@ export const attendanceService = {
         const resolvedShift = await shiftAttendanceService.resolveShiftForPunchIn(tenantId, userId, now, tx);
         const punctuality = shiftAttendanceService.evaluatePunchInPunctuality(resolvedShift, now);
         const workDate = resolvedShift.workDate || dateStr;
-        const siteId = await siteService.getEmployeeSiteId(tenantId, userId, workDate, tx);
+        const siteId = kioskCtx?.siteId ? Number(kioskCtx.siteId) : await siteService.getEmployeeSiteId(tenantId, userId, workDate, tx);
 
         const attId = await attendanceRepository.insertAttendance({
           tenant_id: tenantId,
@@ -586,6 +614,9 @@ export const attendanceService = {
           resolution_source: resolvedShift.source,
           punctuality_status: punctuality.punctualityStatus,
           late_minutes: punctuality.lateMinutes,
+          punch_source: kioskCtx ? "kiosk" : (telemetryMeta?.punchSource || "mobile"),
+          kiosk_device_id: kioskCtx?.kioskDeviceId || null,
+          face_match_distance: kioskCtx?.faceMatchDistance ?? null,
         }, tx);
 
         if (needsApproval) {
@@ -640,7 +671,9 @@ export const attendanceService = {
           targetUserIds: [Number(userId)],
         }
       );
-      void locationService.reverseGeocode(Number(latitude), Number(longitude)).catch(() => {});
+      if (!kioskCtx) {
+        void locationService.reverseGeocode(Number(latitude), Number(longitude)).catch(() => {});
+      }
       if (result.status === "pending" || result.outside_location) {
         void notificationService.safeNotify(async () => {
           const approverIds = await notificationService.resolveApproverIdsForEmployee(effectiveTenantId, userId);
@@ -680,7 +713,8 @@ export const attendanceService = {
   },
 
   async punchOut(userId, latitude, longitude, file, actor, directPath = null, accuracy = null, telemetryMeta = {}) {
-    const relativePath = directPath || (file ? await storageService.store(file, "attendance") : null);
+    const kioskCtx = telemetryMeta?.kioskContext || null;
+    const relativePath = directPath || (file ? await storageService.store(file, "attendance") : (kioskCtx ? "kiosk_verified" : null));
     if (!relativePath) {
       throw new AppError("Photo is required for attendance punch", 400);
     }
@@ -693,24 +727,18 @@ export const attendanceService = {
           throw new AppError("User not found", 404);
         }
 
-        const tenantRow = await db.get(
-          "SELECT tenant_id FROM workforce_user_tenant WHERE user_id = ? AND is_active = 1 ORDER BY tenant_id ASC LIMIT 1",
-          [userId],
-          tx
-        );
-        const resolvedTenantId = Number(actor?.tenantId || actor?.tenant_id || tenantRow?.tenant_id || 0);
-        if (!resolvedTenantId) {
-          throw new AppError("Active tenant membership required", 403);
-        }
+        const resolvedTenantId = Number(actor?.tenantId || actor?.tenant_id || 1);
 
         // Validate coordinates, GPS accuracy, and location freshness
-        const gps = validateAndClassifyGpsTelemetry({
-          latitude,
-          longitude,
-          accuracy,
-          locationTimestamp: telemetryMeta?.locationTimestamp,
-          locationProvider: telemetryMeta?.locationProvider,
-        });
+        const gps = kioskCtx
+          ? { lat: Number(latitude || 0), lng: Number(longitude || 0), accuracyMeters: null, locationTs: new Date(), provider: "kiosk" }
+          : validateAndClassifyGpsTelemetry({
+              latitude,
+              longitude,
+              accuracy,
+              locationTimestamp: telemetryMeta?.locationTimestamp,
+              locationProvider: telemetryMeta?.locationProvider,
+            });
 
         // 2. Locate open attendance record
         const att = await attendanceRepository.findOpenAttendance(userId, tx, false);
@@ -718,7 +746,7 @@ export const attendanceService = {
           throw new AppError("Punch in first", 400);
         }
 
-        const punchOutOutside = await isOutsideAllottedArea(userId, latitude, longitude, tx);
+        const punchOutOutside = kioskCtx?.skipGeofence ? false : await isOutsideAllottedArea(userId, latitude, longitude, tx);
         const now = new Date();
         const outEval = await shiftAttendanceService.evaluatePunchOut(att, now, tx);
 
@@ -762,6 +790,17 @@ export const attendanceService = {
           early_departure_minutes: outEval.earlyDepartureMinutes,
           overtime_minutes: outEval.overtimeMinutes,
           punctuality_status: punctualityStatus,
+          time_holiday_announcement_id: outEval.timeHolidayAnnouncementId,
+          effective_shift_end_at: outEval.effectiveShiftEndAt,
+          required_net_minutes: outEval.requiredNetMinutes,
+          actual_net_minutes: outEval.actualNetMinutes,
+          holiday_cutoff_applied: outEval.holidayCutoffApplied ? 1 : 0,
+          holiday_calculation_snapshot: outEval.holidayCalculationSnapshot ? JSON.stringify(outEval.holidayCalculationSnapshot) : null,
+          ...(kioskCtx ? {
+            punch_source: "kiosk",
+            kiosk_device_id: kioskCtx.kioskDeviceId || null,
+            ...(kioskCtx.faceMatchDistance != null ? { face_match_distance: kioskCtx.faceMatchDistance } : {}),
+          } : {}),
         }, tx, "punch_out_time IS NULL");
 
         if (updateResult.changes === 0) {
@@ -822,6 +861,12 @@ export const attendanceService = {
           net_minutes: outEval.netMinutes,
           unpaid_break_minutes: outEval.unpaidBreakMinutes,
           scheduled_net_minutes: outEval.scheduledNetMinutes,
+          required_net_minutes: outEval.requiredNetMinutes,
+          actual_net_minutes: outEval.actualNetMinutes,
+          shortfall_minutes: outEval.shortfallMinutes,
+          holiday_cutoff_applied: outEval.holidayCutoffApplied,
+          time_holiday_announcement_id: outEval.timeHolidayAnnouncementId,
+          effective_shift_end_at: outEval.effectiveShiftEndAt ? dbTimeToIso(outEval.effectiveShiftEndAt) : null,
           early_departure_minutes: outEval.earlyDepartureMinutes,
           is_early_departure: outEval.isEarlyDeparture,
           overtime_minutes: outEval.overtimeMinutes,
@@ -843,7 +888,9 @@ export const attendanceService = {
           targetUserIds: [Number(userId)],
         }
       );
-      void locationService.reverseGeocode(Number(latitude), Number(longitude)).catch(() => {});
+      if (!kioskCtx) {
+        void locationService.reverseGeocode(Number(latitude), Number(longitude)).catch(() => {});
+      }
       if (result.final_status === "pending" || result.outside_location || result.requires_approval || result.is_overtime) {
         void notificationService.safeNotify(async () => {
           const approverIds = await notificationService.resolveApproverIdsForEmployee(effectiveTenantId, userId);
@@ -937,7 +984,7 @@ export const attendanceService = {
         punch_out_status: r.punch_out_status,
         punch_in_photo: storageService.getUrl(r.punch_in_photo),
         punch_out_photo: storageService.getUrl(r.punch_out_photo),
-        work_hours: toHours(r.punch_in_time, r.punch_out_time, r.attendance_status),
+        work_hours: toHours(r.punch_in_time, r.punch_out_time, r.attendance_status, r.total_hours),
         comment: r.comment,
         final_decision: r.resolved_status || null,
         action_at: dbTimeToIso(r.resolved_action_at),
@@ -1168,7 +1215,7 @@ export const attendanceService = {
             attendance_status: att.status,
             review_type: ap.type,
             review_status: "rejected",
-            work_hours: toHours(att.punch_in_time, att.punch_out_time, att.status),
+            work_hours: toHours(att.punch_in_time, att.punch_out_time, att.status, att.total_hours),
           };
         } else if (ap.type === "in") {
           // Rejecting punch in: update status to rejected and close others instead of deleting
@@ -1282,6 +1329,15 @@ export const attendanceService = {
           updateFields.total_hours = outEval.totalHours;
           updateFields.early_departure_minutes = outEval.earlyDepartureMinutes;
           updateFields.overtime_minutes = outEval.overtimeMinutes;
+          updateFields.punctuality_status = outEval.isEarlyDeparture && att.punctuality_status !== "late"
+            ? "early_departure"
+            : (att.punctuality_status || "on_time");
+          updateFields.time_holiday_announcement_id = outEval.timeHolidayAnnouncementId;
+          updateFields.effective_shift_end_at = outEval.effectiveShiftEndAt;
+          updateFields.required_net_minutes = outEval.requiredNetMinutes;
+          updateFields.actual_net_minutes = outEval.actualNetMinutes;
+          updateFields.holiday_cutoff_applied = outEval.holidayCutoffApplied ? 1 : 0;
+          updateFields.holiday_calculation_snapshot = outEval.holidayCalculationSnapshot ? JSON.stringify(outEval.holidayCalculationSnapshot) : null;
         }
       }
       await attendanceRepository.updateAttendance(ap.attendance_id, updateFields, tx);
@@ -1294,7 +1350,7 @@ export const attendanceService = {
         attendance_status: updated.status,
         review_type: ap.type,
         review_status: ap.type === "in" ? updated.punch_in_status : updated.punch_out_status,
-        work_hours: toHours(updated.punch_in_time, updated.punch_out_time, updated.status),
+        work_hours: toHours(updated.punch_in_time, updated.punch_out_time, updated.status, updated.total_hours),
       };
     });
 
@@ -1407,7 +1463,7 @@ export const attendanceService = {
       role: r.role,
       date: r.date,
       status: r.status,
-      work_hours: toHours(r.punch_in_time, r.punch_out_time, r.status)
+      work_hours: toHours(r.punch_in_time, r.punch_out_time, r.status, r.total_hours)
     }));
 
     const totalRecent = Number(recentCountRow?.c || recentPeopleAttendance.length);
@@ -1435,7 +1491,7 @@ export const attendanceService = {
   },
 
   async managerDashboard(userId, role, tenantId = 1, query = {}) {
-    if (role !== "manager" && role !== "superadmin") {
+    if (role !== "manager" && role !== "admin" && role !== "superadmin") {
       throw new AppError("Not allowed", 403);
     }
 
@@ -1446,7 +1502,7 @@ export const attendanceService = {
     const presentCount = await attendanceRepository.getTeamAttendanceTodayCount(teamIds);
     const teamWeekRows = await attendanceRepository.getTeamAttendanceInLast7Days(teamIds);
 
-    const teamTotalHours = teamWeekRows.reduce((sum, r) => sum + toHours(r.punch_in_time, r.punch_out_time, r.status), 0);
+    const teamTotalHours = teamWeekRows.reduce((sum, r) => sum + toHours(r.punch_in_time, r.punch_out_time, r.status, r.total_hours), 0);
     const pendingAttendance = await attendanceRepository.getPendingAttendanceApprovalsCount(userId);
     const pendingLeave = await attendanceRepository.getPendingLeaveApprovalsCount(userId);
 
@@ -1457,7 +1513,7 @@ export const attendanceService = {
       employee: teamUsers.find((u) => u.id === r.user_id)?.username || "--",
       date: r.date,
       status: r.status,
-      work_hours: toHours(r.punch_in_time, r.punch_out_time, r.status),
+      work_hours: toHours(r.punch_in_time, r.punch_out_time, r.status, r.total_hours),
     }));
 
     return {
@@ -1611,16 +1667,12 @@ export const attendanceService = {
       const lvs = leaves.filter((l) => Number(l.user_id) === Number(m.id));
       const approvedAtt = att.filter((a) => a.status === "approved");
       const approvedDays = approvedAtt.length;
-      const totalWorkHours = approvedAtt.reduce((sum, a) => sum + toHours(a.punch_in_time, a.punch_out_time, a.status), 0);
+      const totalWorkHours = approvedAtt.reduce((sum, a) => sum + toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours), 0);
 
       // TA-AN03: Only completed shifts (punch_out_time present) count as shortfall
-      const underTargetDays = approvedAtt.filter((a) => a.punch_out_time && toHours(a.punch_in_time, a.punch_out_time, a.status) > 0 && toHours(a.punch_in_time, a.punch_out_time, a.status) < 8).length;
+      const underTargetDays = approvedAtt.filter((a) => shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall).length;
       const shortfallHours = approvedAtt.reduce((sum, a) => {
-        if (a.punch_out_time) {
-          const h = toHours(a.punch_in_time, a.punch_out_time, a.status);
-          if (h > 0 && h < 8) return sum + (8 - h);
-        }
-        return sum;
+        return sum + shiftAttendanceService.getAttendanceShortfallMetrics(a).shortfallHours;
       }, 0);
 
       // TA-AN05: Clamp leave days strictly within requested reporting window
@@ -1680,7 +1732,7 @@ export const attendanceService = {
         (pendingAttendanceMap.get(Number(m.id)) || 0) +
         (pendingLeaveMap.get(Number(m.id)) || 0);
 
-      const fulfilledDays = approvedAtt.filter((a) => a.punch_out_time && toHours(a.punch_in_time, a.punch_out_time, a.status) >= 8).length;
+      const fulfilledDays = approvedAtt.filter((a) => a.punch_out_time && !shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall).length;
       const completionRate = approvedDays ? Number(((fulfilledDays / approvedDays) * 100).toFixed(1)) : 0;
 
       return {
@@ -2006,7 +2058,7 @@ export const attendanceService = {
             else if (a.status === "pending") code = "PR";
             else if (a.status === "rejected") code = "RJ";
             else if (a.status === "leave") code = "L";
-            wh = toHours(a.punch_in_time, a.punch_out_time, a.status);
+            wh = toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours);
           } else if (holiday) {
             code = "H";
           } else if (day.is_week_off) {
@@ -2021,9 +2073,10 @@ export const attendanceService = {
           else if (code === "WO") weekOff++;
           else if (code === "H") holidayCount++;
 
+          const shortfallMetrics = shiftAttendanceService.getAttendanceShortfallMetrics(a);
           if (a && a.status === "approved" && a.punch_out_time) {
             totalHours += wh;
-            if (wh < 8) shortfall++;
+            if (shortfallMetrics.hasShortfall) shortfall++;
           }
 
           return {
@@ -2035,6 +2088,10 @@ export const attendanceService = {
             status: a?.status || null,
             holiday_name: code === "H" ? holiday.name : null,
             holiday_optional: code === "H" ? Boolean(holiday.is_optional) : null,
+            holiday_cutoff_applied: Boolean(a?.holiday_cutoff_applied),
+            required_net_minutes: a?.required_net_minutes != null ? Number(a.required_net_minutes) : null,
+            actual_net_minutes: a?.actual_net_minutes != null ? Number(a.actual_net_minutes) : null,
+            shortfall_minutes: shortfallMetrics.shortfallMinutes,
             punch_in_photo: storageService.getUrl(a?.punch_in_photo),
             punch_out_photo: storageService.getUrl(a?.punch_out_photo),
             punch_in_lat: a?.punch_in_lat != null ? Number(a.punch_in_lat) : null,
@@ -2106,9 +2163,9 @@ export const attendanceService = {
 
           const approvedAtt = empAttendance.filter(a => a.status === 'approved');
           const presentDays = approvedAtt.length;
-          const totalWorkHours = approvedAtt.reduce((sum, a) => sum + toHours(a.punch_in_time, a.punch_out_time, a.status), 0);
+          const totalWorkHours = approvedAtt.reduce((sum, a) => sum + toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours), 0);
           // BUG-TA02: Only count completed shifts (punch_out_time present) as shortfall days
-          const shortfallDays = approvedAtt.filter(a => a.punch_out_time && toHours(a.punch_in_time, a.punch_out_time, a.status) < 8).length;
+          const shortfallDays = approvedAtt.filter((a) => shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall).length;
 
           const [sY, sM] = detailStart.split("-").map(Number);
           const [eY, eM] = detailEnd.split("-").map(Number);
@@ -2169,10 +2226,10 @@ export const attendanceService = {
               const key = getYYYYMM(a.date);
               if (monthlyMap[key]) {
                 monthlyMap[key].present_days += 1;
-                const wh = toHours(a.punch_in_time, a.punch_out_time, a.status);
+                const wh = toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours);
                 monthlyMap[key].total_work_hours += wh;
                 // BUG-TA02: Only completed shifts with punch_out_time count as shortfall in monthly breakdown
-                if (a.punch_out_time && wh < 8) monthlyMap[key].shortfall_days += 1;
+                if (shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall) monthlyMap[key].shortfall_days += 1;
               }
             });
 
@@ -2195,9 +2252,12 @@ export const attendanceService = {
                 status: a.status,
                 punch_in: a.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : "--",
                 punch_out: a.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : "--",
-                work_hours: toHours(a.punch_in_time, a.punch_out_time, a.status),
+                work_hours: toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours),
                 // BUG-TA02: Only completed approved shifts with punch_out_time count as under_target
-                under_target: a.status === "approved" && Boolean(a.punch_out_time) && toHours(a.punch_in_time, a.punch_out_time, a.status) > 0 && toHours(a.punch_in_time, a.punch_out_time, a.status) < 8,
+                under_target: shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall,
+                holiday_cutoff_applied: Boolean(a.holiday_cutoff_applied),
+                required_net_minutes: a.required_net_minutes != null ? Number(a.required_net_minutes) : null,
+                actual_net_minutes: a.actual_net_minutes != null ? Number(a.actual_net_minutes) : null,
                 punch_in_status: a.punch_in_status,
                 punch_out_status: a.punch_out_status,
                 punch_in_photo: storageService.getUrl(a.punch_in_photo),
@@ -2288,7 +2348,7 @@ export const attendanceService = {
         const daily = rows.map((att) => {
           const punchInIso = dbTimeToIso(att.punch_in_time);
           const punchOutIso = dbTimeToIso(att.punch_out_time);
-          const workHours = toHours(punchInIso, punchOutIso, att.status);
+          const workHours = toHours(punchInIso, punchOutIso, att.status, att.total_hours);
           totalHours += workHours;
           return {
             date: att.date,
@@ -2407,7 +2467,7 @@ export const attendanceService = {
         else if (a.status === "pending") code = "PR";
         else if (a.status === "rejected") code = "RJ";
         else if (a.status === "leave") code = "L";
-        wh = toHours(a.punch_in_time, a.punch_out_time, a.status);
+        wh = toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours);
       } else if (leaveRecord) {
         code = "L";
       } else if (holiday) {
@@ -2426,9 +2486,10 @@ export const attendanceService = {
       else if (code === "WO") weekOff++;
       else if (code === "H") holidayCount++;
 
+      const shortfallMetrics = shiftAttendanceService.getAttendanceShortfallMetrics(a);
       if (a && a.status === "approved" && a.punch_out_time) {
         totalHours += wh;
-        if (wh < 8) shortfall++;
+        if (shortfallMetrics.hasShortfall) shortfall++;
       }
 
       return {
@@ -2443,6 +2504,10 @@ export const attendanceService = {
         status: a?.status || (leaveRecord ? "leave" : (code === "H" ? "holiday" : (code === "WO" ? "weekly_off" : (code === "A" ? "absent" : null)))),
         holiday_name: code === "H" ? holiday?.name : null,
         holiday_optional: code === "H" ? Boolean(holiday?.is_optional) : null,
+        holiday_cutoff_applied: Boolean(a?.holiday_cutoff_applied),
+        required_net_minutes: a?.required_net_minutes != null ? Number(a.required_net_minutes) : null,
+        actual_net_minutes: a?.actual_net_minutes != null ? Number(a.actual_net_minutes) : null,
+        shortfall_minutes: shortfallMetrics.shortfallMinutes,
         leave_type: leaveRecord?.leave_type || null,
         punch_in_photo: storageService.getUrl(a?.punch_in_photo),
         punch_out_photo: storageService.getUrl(a?.punch_out_photo),
@@ -2538,7 +2603,7 @@ export const attendanceService = {
     const mapHistoryRow = (att) => {
       const punchInIso = dbTimeToIso(att.punch_in_time);
       const punchOutIso = dbTimeToIso(att.punch_out_time);
-      const workHours = toHours(punchInIso, punchOutIso, att.status);
+      const workHours = toHours(punchInIso, punchOutIso, att.status, att.total_hours);
       return {
         id: att.id,
         date: att.date,
@@ -2686,7 +2751,17 @@ export const attendanceService = {
       if (!attDateYmd) {
         throw new AppError("Attendance record is missing a valid work date", 400);
       }
-      let proposedPunchOut = new Date(`${attDateYmd}T${cleanTime}+05:30`);
+      const shiftTzRow = att.shift_version_id
+        ? await db.get(
+            `SELECT s.timezone FROM workforce_shift_version sv
+             JOIN workforce_shift s ON s.id = sv.shift_id
+             WHERE sv.id = ? LIMIT 1`,
+            [att.shift_version_id],
+            tx
+          )
+        : null;
+      const targetTimezone = shiftTzRow?.timezone || process.env.COMPANY_TIMEZONE || "Asia/Kolkata";
+      let proposedPunchOut = resolveDateTimeInTimezone(attDateYmd, cleanTime, targetTimezone);
       if (Number.isNaN(proposedPunchOut.getTime())) {
         throw new AppError("Unable to construct a valid punch-out datetime", 400);
       }
@@ -2716,7 +2791,7 @@ export const attendanceService = {
           punch_out_time: proposedPunchOut,
           punch_out_status: "pending",
           status: "pending",
-          is_outside_location: 1
+          is_outside_location: Number(Boolean(att.punch_in_outside))
         },
         tx
       );

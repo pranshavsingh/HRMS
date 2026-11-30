@@ -198,6 +198,11 @@ export default function EmployeeDocuments() {
     }
   };
 
+  const employeesRef = useRef(employees);
+  useEffect(() => {
+    employeesRef.current = employees;
+  }, [employees]);
+
   useEffect(() => {
     loadEmployees();
   }, [loadEmployees]);
@@ -208,7 +213,7 @@ export default function EmployeeDocuments() {
       setDocuments([]);
       return;
     }
-    const found = employees.find((emp) => String(emp.id) === String(selectedUser));
+    const found = employeesRef.current.find((emp) => String(emp.id) === String(selectedUser));
     if (found) {
       setSelectedEmployeeObj(found);
     } else {
@@ -221,7 +226,7 @@ export default function EmployeeDocuments() {
         .catch(() => {});
     }
     loadDocuments(selectedUser);
-  }, [selectedUser, loadDocuments, employees]);
+  }, [selectedUser, loadDocuments]);
 
   // Real-time synchronization
   useRealtime("employee_update", () => {

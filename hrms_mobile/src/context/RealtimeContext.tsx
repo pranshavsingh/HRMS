@@ -112,7 +112,7 @@ export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
 
       socket.on("session:revoked", (data) => {
         console.warn("[Realtime] Mobile session revoked by server:", data);
-        triggerEvent("session:revoked", data);
+        // Note: socket.onAny already triggers "session:revoked" to subscribers; avoid duplicate dispatch.
       });
 
       socket.on("connect_error", async (error) => {
@@ -212,13 +212,20 @@ export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
 
 export const useRealtime = (event: string, callback: (data: any) => void) => {
   const realtime = useContext(RealtimeContext);
+  const callbackRef = useRef(callback);
+
   useEffect(() => {
-    if (!realtime) return;
-    const unsubscribe = realtime.subscribe(event, callback);
+    callbackRef.current = callback;
+  }, [callback]);
+
+  useEffect(() => {
+    if (!realtime || !event) return;
+    const handler = (data: any) => callbackRef.current?.(data);
+    const unsubscribe = realtime.subscribe(event, handler);
     return () => {
       unsubscribe();
     };
-  }, [realtime, event, callback]);
+  }, [realtime, event]);
 
   return realtime;
 };

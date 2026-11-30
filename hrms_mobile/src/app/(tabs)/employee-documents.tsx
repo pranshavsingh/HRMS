@@ -1,9 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
-  FlatList,
-  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +11,7 @@ import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
 import { useAuth } from "../../context/AuthContext";
 import * as WebBrowser from "expo-web-browser";
-import { Users, FileText, Search, Eye, ExternalLink, ShieldCheck, FolderOpen, X, ShieldAlert } from "lucide-react-native";
+import { Users, FileText, Search, ExternalLink, FolderOpen, X, ShieldAlert } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatCompanyDate } from "../../utils/date";
 import PaginatedFlatList from "../../components/pagination/PaginatedFlatList";

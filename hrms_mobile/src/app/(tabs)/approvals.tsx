@@ -1,10 +1,8 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   Modal,
-  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -25,11 +23,9 @@ import {
   Check, 
   X, 
   Eye, 
-  MapPin, 
   Calendar, 
   FileText, 
-  User,
-  Inbox
+  User
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 

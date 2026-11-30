@@ -9,11 +9,6 @@ const MONTHS_SHORT = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ];
 
-const MONTHS_FULL = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
-];
-
 /**
  * Formats a date value (ISO timestamp, Date object, or YYYY-MM-DD string) to "DD MMM YYYY" (e.g. "24 Nov 2026").
  */

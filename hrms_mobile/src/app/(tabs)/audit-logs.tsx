@@ -1,10 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
   Modal,
-  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -12,21 +8,15 @@ import {
   View,
   ScrollView,
 } from "react-native";
-import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
 import PaginatedFlatList from "../../components/pagination/PaginatedFlatList";
 import { useCursorPagination } from "../../hooks/useCursorPagination";
 import { 
-  Shield, 
   Search, 
   X, 
   ArrowUpDown, 
-  Calendar, 
   Eye, 
-  ChevronLeft, 
-  ChevronRight,
   ShieldAlert,
-  User,
   Info,
   AlertTriangle,
   AlertOctagon

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,19 +19,12 @@ import {
   Clock3,
   Calendar,
   CalendarDays,
-  CheckCircle2,
-  AlertTriangle,
-  FileCheck,
   X,
-  Filter,
   ChevronLeft,
   ChevronRight,
   Sun,
   FileText,
-  Timer,
   Clock,
-  RefreshCw,
-  Image as ImageIcon
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatCompanyDate } from "../../utils/date";
@@ -141,22 +134,23 @@ export default function HistoryScreen() {
   }, []);
 
   // 2. Fetch Punch Logs
-  const getDateParams = (range: FilterRange) => {
+  const getDateParams = useCallback((range: FilterRange) => {
     const pad = (n: number) => String(n).padStart(2, "0");
+    const refNow = new Date();
     if (range === "this_month") {
-      const year = now.getFullYear();
-      const month = pad(now.getMonth() + 1);
-      const day = pad(now.getDate());
+      const year = refNow.getFullYear();
+      const month = pad(refNow.getMonth() + 1);
+      const day = pad(refNow.getDate());
       return { start_date: `${year}-${month}-01`, end_date: `${year}-${month}-${day}` };
     } else if (range === "last_month") {
-      const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevDate = new Date(refNow.getFullYear(), refNow.getMonth() - 1, 1);
       const year = prevDate.getFullYear();
       const month = pad(prevDate.getMonth() + 1);
       const lastDay = pad(new Date(year, prevDate.getMonth() + 1, 0).getDate());
       return { start_date: `${year}-${month}-01`, end_date: `${year}-${month}-${lastDay}` };
     }
     return {};
-  };
+  }, []);
 
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
 
@@ -207,7 +201,7 @@ export default function HistoryScreen() {
         setLoadingMore(false);
       }
     },
-    [filterRange]
+    [filterRange, getDateParams]
   );
 
   useEffect(() => {

@@ -315,12 +315,12 @@ export const rotationService = {
       const formattedStart = formatDateToYMD(start_date);
       const formattedEnd = effective_to ? formatDateToYMD(effective_to) : null;
 
-      // Verify user in tenant
+      // Verify active user
       const user = await tx.get(
-        "SELECT user_id FROM workforce_user_tenant WHERE tenant_id = ? AND user_id = ? AND is_active = 1",
-        [tenantId, user_id]
+        "SELECT id AS user_id FROM accounts_user WHERE id = ? AND is_active = 1 AND deleted_at IS NULL",
+        [user_id]
       );
-      if (!user) throw new AppError("Employee not found in tenant", 404);
+      if (!user) throw new AppError("Active employee not found", 404);
 
       // Verify rotation is published
       const rot = await tx.get(

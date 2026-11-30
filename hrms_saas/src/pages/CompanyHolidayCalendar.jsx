@@ -7,6 +7,7 @@ import Layout from "../components/layout/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/RealtimeContext";
 import { companyHolidaysApi } from "../api/company-holidays.api";
+import TimeHolidayAnnouncementsPanel from "../components/TimeHolidayAnnouncementsPanel";
 import "./CompanyHolidayCalendar.css";
 
 const pad = (value) => String(value).padStart(2, "0");
@@ -36,7 +37,6 @@ function buildCalendarDays(month) {
 export default function CompanyHolidayCalendar() {
   const { role } = useAuth();
   const canManage = ["hr", "admin", "superadmin"].includes(role);
-  const isSuperadmin = role === "superadmin";
   const [month, setMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
@@ -51,8 +51,6 @@ export default function CompanyHolidayCalendar() {
   const [editingHoliday, setEditingHoliday] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [tenantChoices, setTenantChoices] = useState([]);
-  const [tenantId, setTenantId] = useState(() => localStorage.getItem("holidayCalendarTenant") || "");
   const [form, setForm] = useState({ name: "", holiday_date: dateKey(new Date()), description: "", is_optional: false });
   const range = useMemo(() => {
     if (periodFilter === "upcoming") {
@@ -70,7 +68,6 @@ export default function CompanyHolidayCalendar() {
     setLoading(true);
     setLoadError("");
     const params = { ...range, limit: 500 };
-    if (tenantId) params.tenant_id = tenantId;
     try {
       const response = await companyHolidaysApi.list(params);
       setHolidays(response.holidays || []);
@@ -80,7 +77,7 @@ export default function CompanyHolidayCalendar() {
     } finally {
       setLoading(false);
     }
-  }, [range, tenantId]);
+  }, [range]);
 
   const realtimeRefresh = useCallback(() => refresh(), [refresh]);
   useRealtime("holiday:created", realtimeRefresh);
@@ -92,10 +89,6 @@ export default function CompanyHolidayCalendar() {
   useEffect(() => {
     localStorage.setItem("holidayCalendarMonth", `${month.getFullYear()}-${pad(month.getMonth() + 1)}`);
   }, [month]);
-  useEffect(() => {
-    if (!isSuperadmin) return;
-    companyHolidaysApi.tenants().then((response) => setTenantChoices(response.tenants || [])).catch(() => setTenantChoices([]));
-  }, [isSuperadmin]);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("focus", onVisible);
@@ -123,12 +116,6 @@ export default function CompanyHolidayCalendar() {
   const selectedHolidays = holidayByDate.get(selectedDate) || [];
 
   const changeMonth = (next) => setMonth(new Date(next.getFullYear(), next.getMonth(), 1));
-  const setTenant = (value) => {
-    setTenantId(value);
-    if (value) localStorage.setItem("holidayCalendarTenant", value);
-    else localStorage.removeItem("holidayCalendarTenant");
-    window.dispatchEvent(new CustomEvent("realtime-tenant-change", { detail: { tenantId: value || null } }));
-  };
   const openCreate = (date = selectedDate) => {
     setEditingHoliday(null);
     setForm({ name: "", holiday_date: date, description: "", is_optional: false });
@@ -145,7 +132,7 @@ export default function CompanyHolidayCalendar() {
     event.preventDefault();
     setSaving(true);
     setFormError("");
-    const params = tenantId ? { tenant_id: tenantId } : {};
+    const params = {};
     try {
       const payload = { ...form, name: form.name.trim(), description: form.description.trim() };
       if (editingHoliday) await companyHolidaysApi.update(editingHoliday.id, payload, params);
@@ -163,7 +150,7 @@ export default function CompanyHolidayCalendar() {
   };
   const deleteHoliday = async (holiday) => {
     if (!window.confirm(`Delete “${holiday.name}” on ${readableDate(holiday.holiday_date)}?`)) return;
-    const params = tenantId ? { tenant_id: tenantId } : {};
+    const params = {};
     try {
       await companyHolidaysApi.remove(holiday.id, params);
       await refresh();
@@ -190,8 +177,6 @@ export default function CompanyHolidayCalendar() {
             {canManage && <button className="holiday-button holiday-button--primary" type="button" onClick={() => openCreate()}><Plus size={17} />Add Holiday</button>}
           </div>
         </header>
-
-        {isSuperadmin && <div className="holiday-tenant"><label htmlFor="holiday-tenant">Tenant</label><select id="holiday-tenant" value={tenantId} onChange={(event) => setTenant(event.target.value)}><option value="">Default tenant</option>{tenantChoices.map((tenant) => <option value={tenant.id} key={tenant.id}>{tenant.name} ({tenant.code})</option>)}</select></div>}
 
         {loadError && <div className="holiday-alert" role="alert"><AlertCircle size={18} /><span>{loadError}</span><button type="button" onClick={() => setLoadError("")} aria-label="Dismiss error"><X size={16} /></button></div>}
 
@@ -241,6 +226,8 @@ export default function CompanyHolidayCalendar() {
             </div>
           </aside>
         </div>
+
+        <TimeHolidayAnnouncementsPanel canManage={canManage} />
       </main>
 
       {modalOpen && <div className="holiday-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>

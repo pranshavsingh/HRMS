@@ -1,18 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import {
-  ActivityIndicator,
   Alert,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  RefreshControl,
 } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import api from "../services/api";
 import { useRealtime } from "../context/RealtimeContext";
-import { FileText, ExternalLink, Calendar, ShieldCheck } from "lucide-react-native";
+import { ExternalLink, Calendar, ShieldCheck } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatCompanyDate } from "../utils/date";
 import PaginatedFlatList from "../components/pagination/PaginatedFlatList";
