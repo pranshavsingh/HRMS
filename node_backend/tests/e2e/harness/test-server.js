@@ -13,13 +13,19 @@ import { closeRealtime } from "../../../src/utils/realtime.js";
  * @returns {Promise<{ server: import('http').Server, port: number, baseUrl: string, close: () => Promise<void> }>}
  */
 export async function startTestServer(options = {}) {
-  // Isolate sequential E2E suites from shared 127.0.0.1 Redis rate-limit counters
-  if (redisService.isReady()) {
+  // Isolate sequential E2E suites from shared 127.0.0.1 Redis rate-limit counters.
+  // Note: ioredis may still be connecting at the start of before(), so don't gate on isReady().
+  if (redisService.client && typeof redisService.client.keys === "function") {
     try {
-      const rlKeys = await redisService.client.keys("rl:*");
-      if (rlKeys && rlKeys.length > 0) {
-        await redisService.client.del(...rlKeys);
-      }
+      await Promise.race([
+        (async () => {
+          const rlKeys = await redisService.client.keys("rl:*");
+          if (rlKeys && rlKeys.length > 0) {
+            await redisService.client.del(...rlKeys);
+          }
+        })(),
+        new Promise((resolve) => setTimeout(resolve, 500)),
+      ]);
     } catch {
       // Ignore Redis cleanup errors in test harness
     }

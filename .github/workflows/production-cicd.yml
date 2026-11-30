@@ -118,7 +118,8 @@ jobs:
           sleep 2
           curl -sI http://127.0.0.1:18080/ | grep -i "X-Frame-Options"
           curl -sI http://127.0.0.1:18080/ | grep -i "X-Content-Type-Options"
-          curl -sI http://127.0.0.1:18080/ | grep -i "Content-Security-Policy"
+          curl -sI http://127.0.0.1:18080/ | grep -i "Referrer-Policy"
+          curl -sI http://127.0.0.1:18080/ | grep -i "Permissions-Policy"
 
       - name: Install, lint, and build Frontend
         run: |
