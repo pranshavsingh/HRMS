@@ -290,5 +290,14 @@ jobs:
             sleep 10
           done
 
-          curl --fail --show-error --silent -o /dev/null "$WEB_URL"
-          echo "Frontend health check passed ($WEB_URL)"
+          for i in $(seq 1 18); do
+            if curl --fail --silent -o /dev/null "$WEB_URL"; then
+              echo "Frontend health check passed on attempt $i ($WEB_URL)"
+              break
+            fi
+            if [ "$i" -eq 18 ]; then
+              echo "::error::Frontend health check failed after 18 attempts ($WEB_URL)"
+              exit 1
+            fi
+            sleep 10
+          done
