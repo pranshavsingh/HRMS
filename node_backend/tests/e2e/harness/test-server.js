@@ -13,6 +13,18 @@ import { closeRealtime } from "../../../src/utils/realtime.js";
  * @returns {Promise<{ server: import('http').Server, port: number, baseUrl: string, close: () => Promise<void> }>}
  */
 export async function startTestServer(options = {}) {
+  // Isolate sequential E2E suites from shared 127.0.0.1 Redis rate-limit counters
+  if (redisService.isReady()) {
+    try {
+      const rlKeys = await redisService.client.keys("rl:*");
+      if (rlKeys && rlKeys.length > 0) {
+        await redisService.client.del(...rlKeys);
+      }
+    } catch {
+      // Ignore Redis cleanup errors in test harness
+    }
+  }
+
   const app = createApp();
   
   return new Promise((resolve, reject) => {

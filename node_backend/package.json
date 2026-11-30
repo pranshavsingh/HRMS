@@ -10,7 +10,7 @@
     "start:worker": "node src/worker.js",
     "start:cluster": "pm2 start ecosystem.config.cjs --env production",
     "test:security": "node tests/security/run_all.js",
-    "test:auth": "node tests/auth/run_all.js",
+    "test:auth": "node --test tests/auth/dual_mode_transport.test.js tests/auth/rtr_concurrency_cas.test.js tests/auth/single_company_rbac_site.test.js",
     "test:concurrency": "node --test tests/concurrency/attendance_concurrency.test.js",
     "test:pagination": "node --test tests/pagination/pagination.test.js",
     "test:performance": "node --test tests/performance/load_simulation.test.js",
