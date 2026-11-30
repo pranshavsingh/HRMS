@@ -14,18 +14,24 @@ import { closeRealtime } from "../../../src/utils/realtime.js";
  */
 export async function startTestServer(options = {}) {
   // Isolate sequential E2E suites from shared 127.0.0.1 Redis rate-limit counters.
-  // Note: ioredis may still be connecting at the start of before(), so don't gate on isReady().
-  if (redisService.client && typeof redisService.client.keys === "function") {
+  // redis.service.js uses enableOfflineQueue: false, so wait briefly for "ready" first.
+  if (redisService.client) {
     try {
-      await Promise.race([
-        (async () => {
-          const rlKeys = await redisService.client.keys("rl:*");
-          if (rlKeys && rlKeys.length > 0) {
-            await redisService.client.del(...rlKeys);
-          }
-        })(),
-        new Promise((resolve) => setTimeout(resolve, 500)),
-      ]);
+      if (!redisService.isReady()) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 800);
+          redisService.client.once("ready", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
+      if (redisService.isReady()) {
+        const rlKeys = await redisService.client.keys("rl:*");
+        if (rlKeys && rlKeys.length > 0) {
+          await redisService.client.del(...rlKeys);
+        }
+      }
     } catch {
       // Ignore Redis cleanup errors in test harness
     }

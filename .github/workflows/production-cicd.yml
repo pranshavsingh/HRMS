@@ -113,7 +113,7 @@ jobs:
         run: |
           docker compose -f docker-compose.prod.yml config -q
           docker build -t hrms-frontend-ci ./hrms_saas
-          docker run -d --name hrms-nginx-ci -p 18080:80 hrms-frontend-ci
+          docker run -d --name hrms-nginx-ci --add-host=backend:127.0.0.1 -p 18080:80 hrms-frontend-ci
           trap "docker rm -f hrms-nginx-ci || true" EXIT
           sleep 2
           curl -sI http://127.0.0.1:18080/ | grep -i "X-Frame-Options"
