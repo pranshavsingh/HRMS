@@ -36,13 +36,13 @@ import { useAuth } from "../context/AuthContext";
 import FaceEnrollmentModal from "../components/FaceEnrollmentModal";
 
 const documentLabels = [
-  { key: "photo_copy", label: "Photo Copy", required: true },
-  { key: "aadhar_file", label: "Aadhar Card", required: true },
-  { key: "pan_file", label: "PAN Card", required: true },
-  { key: "bank_file", label: "Bank Details", required: true },
-  { key: "cv_file", label: "CV", required: false },
-  { key: "voter_file", label: "Voter ID", required: false },
-  { key: "dl_file", label: "Driving License", required: false },
+  { key: "photo_copy", label: "Photo Copy", required: true, maxSizeKb: 150 },
+  { key: "aadhar_file", label: "Aadhar Card", required: true, maxSizeKb: 150 },
+  { key: "pan_file", label: "PAN Card", required: true, maxSizeKb: 150 },
+  { key: "bank_file", label: "Bank Details", required: true, maxSizeKb: 200 },
+  { key: "cv_file", label: "CV", required: false, maxSizeKb: 150 },
+  { key: "voter_file", label: "Voter ID", required: false, maxSizeKb: 150 },
+  { key: "dl_file", label: "Driving License", required: false, maxSizeKb: 150 },
 ];
 
 const initialForm = {
@@ -306,7 +306,20 @@ export default function Employees() {
     });
   };
 
-  const handleFileChange = (key, file) => {
+  const handleFileChange = (key, file, inputEl = null) => {
+    const docConfig = documentLabels.find((d) => d.key === key);
+    const maxKb = docConfig?.maxSizeKb || 150;
+    if (file && file.size > maxKb * 1024) {
+      if (inputEl) inputEl.value = "";
+      setFiles((current) => ({ ...current, [key]: null }));
+      showPopup(
+        `${docConfig?.label || "File"} must be under ${maxKb} KB (selected: ${Math.ceil(file.size / 1024)} KB).`,
+        "warning",
+        "File too large"
+      );
+      return;
+    }
+
     setFiles((current) => ({
       ...current,
       [key]: file,
@@ -497,6 +510,18 @@ export default function Employees() {
     if (!editingId && (!files.photo_copy || !files.aadhar_file || !files.pan_file || !files.bank_file)) {
       showPopup("Photo Copy, Aadhar, PAN and bank details documents are required", "warning", "Missing documents");
       return;
+    }
+
+    for (const doc of documentLabels) {
+      const selectedFile = files[doc.key];
+      if (selectedFile && selectedFile.size > doc.maxSizeKb * 1024) {
+        showPopup(
+          `${doc.label} must be under ${doc.maxSizeKb} KB (selected: ${Math.ceil(selectedFile.size / 1024)} KB).`,
+          "warning",
+          "File too large"
+        );
+        return;
+      }
     }
 
     // Primary Location Validation (BUG-E02)
@@ -1075,7 +1100,7 @@ export default function Employees() {
                             key={`${doc.key}-${fileInputKey}`}
                             type="file"
                             accept={doc.key === "photo_copy" ? "image/jpeg,image/png,image/webp,image/jpg" : undefined}
-                            onChange={(e) => handleFileChange(doc.key, e.target.files?.[0] || null)}
+                            onChange={(e) => handleFileChange(doc.key, e.target.files?.[0] || null, e.target)}
                             className={`mt-2 block w-full text-sm ${
                               uploadedDocument ? "text-emerald-800" : "text-slate-600"
                             }`}
@@ -1087,8 +1112,8 @@ export default function Employees() {
                             }`}
                           >
                             {uploadedDocument
-                              ? "Already uploaded. Select a new file to overwrite."
-                              : "Missing document. Upload now if you want to add it."}
+                              ? `Already uploaded. Select a new file to overwrite (Max ${doc.maxSizeKb} KB).`
+                              : `Max file size: ${doc.maxSizeKb} KB.`}
                           </p>
                         </label>
                       );
