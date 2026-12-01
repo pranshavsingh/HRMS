@@ -2006,7 +2006,7 @@ export const attendanceService = {
       registerDates.push({
         date: `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
         day,
-        weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
+        weekday: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "Asia/Kolkata" }),
         is_week_off: d.getDay() === 0
       });
     }
@@ -2083,8 +2083,8 @@ export const attendanceService = {
             date: day.date,
             code,
             work_hours: wh,
-            punch_in: a?.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--",
-            punch_out: a?.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--",
+            punch_in: a?.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "--",
+            punch_out: a?.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "--",
             status: a?.status || null,
             holiday_name: code === "H" ? holiday.name : null,
             holiday_optional: code === "H" ? Boolean(holiday.is_optional) : null,
@@ -2177,7 +2177,7 @@ export const attendanceService = {
               const key = `${curY}-${String(curM).padStart(2, "0")}`;
               const d = new Date(curY, curM - 1, 1);
               monthlyMap[key] = {
-                month: d.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+                month: d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
                 present_days: 0,
                 leave_days: 0,
                 total_work_hours: 0,
@@ -2250,8 +2250,8 @@ export const attendanceService = {
                 early_departure_minutes: Number(a.early_departure_minutes || 0),
                 overtime_minutes: Number(a.overtime_minutes || 0),
                 status: a.status,
-                punch_in: a.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : "--",
-                punch_out: a.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : "--",
+                punch_in: a.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: "Asia/Kolkata" }) : "--",
+                punch_out: a.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: "Asia/Kolkata" }) : "--",
                 work_hours: toHours(a.punch_in_time, a.punch_out_time, a.status, a.total_hours),
                 // BUG-TA02: Only completed approved shifts with punch_out_time count as under_target
                 under_target: shiftAttendanceService.getAttendanceShortfallMetrics(a).hasShortfall,
@@ -2312,7 +2312,7 @@ export const attendanceService = {
         return {
           summary: {
             month,
-            month_label: new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+            month_label: new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
             team_members: members.length,
             present_today: presentTodayCount,
             total_present_marks: totalPresentMarks,
@@ -2443,7 +2443,7 @@ export const attendanceService = {
       registerDates.push({
         date: `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
         day,
-        weekday: d.toLocaleDateString("en-US", { weekday: "short" }),
+        weekday: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "Asia/Kolkata" }),
         is_week_off: d.getDay() === 0,
       });
     }
@@ -2499,8 +2499,8 @@ export const attendanceService = {
         is_week_off: day.is_week_off,
         code,
         work_hours: Number(wh.toFixed(2)),
-        punch_in: a?.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--",
-        punch_out: a?.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--",
+        punch_in: a?.punch_in_time ? new Date(a.punch_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "--",
+        punch_out: a?.punch_out_time ? new Date(a.punch_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "--",
         status: a?.status || (leaveRecord ? "leave" : (code === "H" ? "holiday" : (code === "WO" ? "weekly_off" : (code === "A" ? "absent" : null)))),
         holiday_name: code === "H" ? holiday?.name : null,
         holiday_optional: code === "H" ? Boolean(holiday?.is_optional) : null,
@@ -2519,7 +2519,7 @@ export const attendanceService = {
       };
     });
 
-    const monthLabel = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const monthLabel = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
     const summary = {
       month,

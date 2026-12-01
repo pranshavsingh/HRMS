@@ -16,7 +16,7 @@
     "test:performance": "node --test tests/performance/load_simulation.test.js",
     "test:phase2": "node tests/run_phase2.js",
     "test:phase3": "node tests/run_phase3.js",
-    "test:unit": "node --test tests/auth/single_company_rbac_site.test.js tests/security/rate_limiter_resilience.test.js tests/attendance/phase3_business_logic.test.js tests/worker/phase4_cron_and_migrations.test.js tests/worker/phase9_backup_and_dr.test.js tests/holidays/time_based_holiday.test.js tests/attendance/face_kiosk.test.js tests/attendance/my_monthly_register.test.js",
+    "test:unit": "node --test tests/auth/single_company_rbac_site.test.js tests/security/rate_limiter_resilience.test.js tests/attendance/phase3_business_logic.test.js tests/worker/phase4_cron_and_migrations.test.js tests/worker/phase9_backup_and_dr.test.js tests/holidays/time_based_holiday.test.js tests/attendance/face_kiosk.test.js tests/attendance/my_monthly_register.test.js tests/attendance/timezone_ist_formatting.test.js",
     "test:e2e": "node tests/e2e/run_all.js",
     "test:all": "npm run test:unit && npm run test:security && npm run test:phase2 && npm run test:phase3",
     "check": "node --check src/server.js && node --check src/worker.js",
