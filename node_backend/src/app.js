@@ -1,4 +1,6 @@
 import express from "express";
+import crypto from "crypto";
+import fs from "fs";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
@@ -35,6 +37,10 @@ import metricsService from "./services/metrics.service.js";
 
 export function createApp() {
   const app = express();
+
+  // Trust reverse proxy (Traefik) so req.ip reflects the real client IP for rate limiting
+  const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+  app.set("trust proxy", Number.isFinite(trustProxyHops) ? trustProxyHops : 1);
 
   // 1. Helmet Security
   app.use(
@@ -127,6 +133,27 @@ export function createApp() {
   app.use(cookieParser());
   app.use(compression());
 
+  // Clean up any multer diskStorage temp files after response completes
+  app.use((req, res, next) => {
+    const cleanupTempUploads = () => {
+      const files = [];
+      if (req.file?.path) files.push(req.file.path);
+      if (Array.isArray(req.files)) {
+        for (const f of req.files) if (f?.path) files.push(f.path);
+      } else if (req.files && typeof req.files === "object") {
+        for (const list of Object.values(req.files)) {
+          if (Array.isArray(list)) for (const f of list) if (f?.path) files.push(f.path);
+        }
+      }
+      for (const p of files) {
+        fs.promises.unlink(p).catch(() => {});
+      }
+    };
+    res.on("finish", cleanupTempUploads);
+    res.on("close", cleanupTempUploads);
+    next();
+  });
+
   // Request rewrite helper matching original setup
   app.use((req, _res, next) => {
     if (req.url.startsWith("/api/accounts/")) {
@@ -142,7 +169,13 @@ export function createApp() {
   app.use("/media/documents", (_req, res) => {
     return res.status(403).json({ error: "Direct access to private employee documents is forbidden. Use authenticated document routes." });
   });
-  app.use("/media", express.static(path.resolve(process.cwd(), config.mediaRoot)));
+  if (isProduction) {
+    app.use("/media", (_req, res) => {
+      return res.status(410).json({ error: "Local media serving is retired in production. Use signed object-storage URLs." });
+    });
+  } else {
+    app.use("/media", express.static(path.resolve(process.cwd(), config.mediaRoot)));
+  }
 
   // Versioned API v1 Routes
   app.use("/api/v1/auth", accountsRoutes);
@@ -246,8 +279,30 @@ export function createApp() {
     return res.status(isHealthy ? 200 : 503).json(checks);
   });
 
-  // Prometheus Metrics Scrape Endpoint
-  app.get("/metrics", async (_req, res) => {
+  // Prometheus Metrics Scrape Endpoint (restricted to bearer token or internal network in production)
+  app.get("/metrics", async (req, res) => {
+    const metricsToken = process.env.METRICS_TOKEN || "";
+    if (metricsToken) {
+      const auth = req.headers.authorization || "";
+      const provided = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const expectedBuf = Buffer.from(metricsToken);
+      const providedBuf = Buffer.from(provided);
+      if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+    } else if (isProduction) {
+      const ip = (req.ip || "").replace(/^::ffff:/, "");
+      const isPrivate =
+        ip === "127.0.0.1" ||
+        ip === "::1" ||
+        ip.startsWith("10.") ||
+        ip.startsWith("192.168.") ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+      if (!isPrivate) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+    }
+
     try {
       const metrics = await metricsService.getMetrics();
       res.setHeader("Content-Type", metricsService.getContentType());

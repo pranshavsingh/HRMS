@@ -56,6 +56,31 @@ services:
       start_period: 5s
 
   # ============================================================================
+  # 2b. One-Shot Schema Init & Migration Runner (Runs Once Before Replicas)
+  # ============================================================================
+  migrate:
+    image: ghcr.io/pranshavsingh/hrms-backend:${HRMS_IMAGE_TAG:-latest}
+    build:
+      context: ./node_backend
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DB_CLIENT: mysql
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hrms_prod}
+      MYSQL_USER: ${MYSQL_USER:-hrms_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      RUN_MIGRATIONS: "true"
+    command: ["sh", "-c", "echo 'Migrations complete'"]
+    networks:
+      - hrms_internal
+
+  # ============================================================================
   # 3. Node.js Backend API Service
   # ============================================================================
   backend:
@@ -69,6 +94,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       PORT: 8000
@@ -78,7 +105,10 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-hrms_prod}
       MYSQL_USER: ${MYSQL_USER:-hrms_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
-      MYSQL_CONNECTION_LIMIT: 20
+      MYSQL_CONNECTION_LIMIT: ${MYSQL_CONNECTION_LIMIT:-25}
+      MYSQL_QUEUE_LIMIT: ${MYSQL_QUEUE_LIMIT:-100}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       REDIS_URL: redis://redis:6379
       QUEUE_REDIS_URL: redis://redis:6379
       QUEUE_PREFIX: hrms_prod
@@ -86,16 +116,20 @@ services:
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
-      MEDIA_ROOT: ./src/uploads
-      RUN_MIGRATIONS: "true"
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_ATTENDANCE_PRESET: ${CLOUDINARY_ATTENDANCE_PRESET:-attendance_preset}
+      CLOUDINARY_DOCUMENTS_PRESET: ${CLOUDINARY_DOCUMENTS_PRESET:-documents_preset}
+      RUN_MIGRATIONS: "false"
       SMTP_HOST: ${SMTP_HOST:-smtp.hostinger.com}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_SECURE: ${SMTP_SECURE:-true}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-HRMS <noreply@sseone.io>}
-    volumes:
-      - uploads_data:/app/src/uploads
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-2}
     networks:
       - hrms_internal
       - coolify
@@ -159,7 +193,9 @@ services:
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
-      MEDIA_ROOT: ./src/uploads
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       BACKUP_DIR: /app/backups
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
       BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
@@ -173,7 +209,6 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-HRMS <noreply@sseone.io>}
     volumes:
-      - uploads_data:/app/src/uploads
       - backups_data:/app/backups
     networks:
       - hrms_internal
@@ -260,9 +295,6 @@ volumes:
   redis_data:
     external: true
     name: hrms_redis_data
-  uploads_data:
-    external: true
-    name: hrms_uploads_data
   backups_data:
     external: true
     name: hrms_backups_data

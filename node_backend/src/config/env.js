@@ -13,6 +13,7 @@ export const config = {
   mysqlConnectionLimit: Number(
     process.env.MYSQL_CONNECTION_LIMIT || (process.env.IS_WORKER === "true" ? 5 : 15)
   ),
+  mysqlQueueLimit: Number(process.env.MYSQL_QUEUE_LIMIT ?? 100),
   redisUrl: process.env.REDIS_URL || "redis://127.0.0.1:6379",
   smtpHost: process.env.SMTP_HOST || "smtp.hostinger.com",
   smtpPort: Number(process.env.SMTP_PORT || 465),

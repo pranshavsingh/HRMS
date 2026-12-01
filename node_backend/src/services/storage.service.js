@@ -24,11 +24,12 @@ class StorageService {
       throw new AppError("Cloudinary storage service is not configured.", 500);
     }
 
+    const source = file.path || file.buffer;
     if (category === "attendance") {
-      const result = await cloudinaryService.uploadAttendancePhoto(file.buffer, file.originalname);
+      const result = await cloudinaryService.uploadAttendancePhoto(source, file.originalname);
       return `cloudinary://${result.public_id}`;
     } else {
-      const result = await cloudinaryService.uploadDocument(file.buffer, file.originalname, userId || "general");
+      const result = await cloudinaryService.uploadDocument(source, file.originalname, userId || "general");
       return `cloudinary://${result.public_id}`;
     }
   }

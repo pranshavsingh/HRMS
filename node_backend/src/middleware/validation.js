@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AppError } from "./errorHandler.js";
-import { fileTypeFromBuffer } from "file-type";
+import { fileTypeFromBuffer, fileTypeFromFile } from "file-type";
 import logger from "../utils/logger.js";
 
 // Helper function to create validation middleware (async-capable)
@@ -61,8 +61,14 @@ export const validate = (schema) => async (req, res, next) => {
 const ALLOWED_MIMES = ["application/pdf", "image/jpeg", "image/jpg", "image/webp", "image/png"];
 const ALLOWED_EXTS = ["pdf", "jpg", "jpeg", "webp", "png"];
 
+async function detectFileType(file) {
+  if (file.path) return fileTypeFromFile(file.path);
+  if (file.buffer) return fileTypeFromBuffer(file.buffer);
+  return undefined;
+}
+
 async function validateFileBuffer(file, maxSize = 2 * 1024 * 1024) {
-  if (!file || !file.buffer) {
+  if (!file || (!file.path && !file.buffer)) {
     return { valid: false, error: "File upload is required" };
   }
 
@@ -71,7 +77,7 @@ async function validateFileBuffer(file, maxSize = 2 * 1024 * 1024) {
   }
 
   try {
-    const typeInfo = await fileTypeFromBuffer(file.buffer);
+    const typeInfo = await detectFileType(file);
     if (!typeInfo) {
       return { valid: false, error: "Unrecognized or corrupted file format" };
     }
@@ -94,12 +100,12 @@ const ALLOWED_PHOTO_MIMES = ["image/jpeg", "image/jpg", "image/webp"];
 const ALLOWED_PHOTO_EXTS = ["jpg", "jpeg", "webp"];
 
 async function validatePhotoBuffer(file) {
-  if (!file || !file.buffer) {
+  if (!file || (!file.path && !file.buffer)) {
     return { valid: false, error: "Photo upload is required" };
   }
 
   try {
-    const typeInfo = await fileTypeFromBuffer(file.buffer);
+    const typeInfo = await detectFileType(file);
     if (!typeInfo) {
       return { valid: false, error: "Unrecognized or corrupted photo format" };
     }
@@ -395,7 +401,7 @@ export const uploadDocumentSchema = z.object({
   }),
   file: z.any().optional()
 }).superRefine(async (data, ctx) => {
-  if (!data.file || !data.file.buffer) {
+  if (!data.file || (!data.file.path && !data.file.buffer)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "File upload is required",

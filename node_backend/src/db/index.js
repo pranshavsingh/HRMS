@@ -31,7 +31,7 @@ const pool = mysql.createPool({
   database: config.mysqlDatabase,
   waitForConnections: true,
   connectionLimit: config.mysqlConnectionLimit,
-  queueLimit: 0,
+  queueLimit: config.mysqlQueueLimit,
   connectTimeout: 10000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,

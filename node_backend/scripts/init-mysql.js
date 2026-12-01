@@ -22,6 +22,11 @@ const statements = sql
 
 const conn = await pool.getConnection();
 try {
+  const [lockRows] = await conn.query("SELECT GET_LOCK('hrms_db_migration_lock', 60) AS acquired");
+  if (!lockRows[0]?.acquired) {
+    throw new Error("Timed out waiting for schema initialization lock.");
+  }
+
   for (let stmt of statements) {
     // Strip comments if present
     const cleanedStmt = stmt.replace(/^(\s*--[^\n]*\n)+/, "").trim();
@@ -71,6 +76,7 @@ try {
 
   console.log("MySQL schema initialized successfully.");
 } finally {
+  await conn.query("SELECT RELEASE_LOCK('hrms_db_migration_lock')").catch(() => {});
   conn.release();
   await pool.end();
 }

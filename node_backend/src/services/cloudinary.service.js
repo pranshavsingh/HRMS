@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 import crypto from "crypto";
+import fs from "fs";
 import { config } from "../config/env.js";
 import logger from "../utils/logger.js";
 import { AppError } from "../middleware/errorHandler.js";
@@ -19,9 +20,9 @@ if (config.cloudinaryCloudName && config.cloudinaryApiKey && config.cloudinaryAp
 
 export const cloudinaryService = {
   /**
-   * Helper to write a buffer stream directly to Cloudinary
+   * Helper to stream a buffer or temp file path directly to Cloudinary
    */
-  async _uploadStream(buffer, options) {
+  async _uploadStream(bufferOrPath, options) {
     return new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(options, (error, result) => {
         if (error) {
@@ -30,7 +31,13 @@ export const cloudinaryService = {
         }
         resolve(result);
       });
-      stream.end(buffer);
+      if (typeof bufferOrPath === "string") {
+        const readStream = fs.createReadStream(bufferOrPath);
+        readStream.on("error", reject);
+        readStream.pipe(stream);
+      } else {
+        stream.end(bufferOrPath);
+      }
     });
   },
 

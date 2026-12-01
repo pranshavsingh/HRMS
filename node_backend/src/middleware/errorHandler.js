@@ -20,6 +20,13 @@ export function errorHandler(err, req, res, next) {
     return res.status(400).json({ error: `File upload error: ${err.message}` });
   }
 
+  // Handle DB pool backpressure (mysql2 queueLimit reached)
+  if (err.message === "Queue limit reached." || err.code === "POOL_ENQUEUELIMIT") {
+    logger.warn("Database pool queue limit reached: %s", err.message);
+    res.setHeader("Retry-After", "5");
+    return res.status(503).json({ error: "Service temporarily busy. Please retry shortly." });
+  }
+
   const statusCode = err.statusCode || 500;
   
   if (statusCode === 500) {
