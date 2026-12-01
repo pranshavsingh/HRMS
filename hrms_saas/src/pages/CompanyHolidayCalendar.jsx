@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/RealtimeContext";
 import { companyHolidaysApi } from "../api/company-holidays.api";
 import TimeHolidayAnnouncementsPanel from "../components/TimeHolidayAnnouncementsPanel";
+import { formatCompanyDate, formatMonthYear } from "../utils/date";
 import "./CompanyHolidayCalendar.css";
 
 const pad = (value) => String(value).padStart(2, "0");
@@ -16,9 +17,9 @@ const parseDate = (value) => {
   const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, day);
 };
-const monthLabel = (date) => date.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-const readableDate = (value, options = { weekday: "short", month: "short", day: "numeric", year: "numeric" }) =>
-  parseDate(value).toLocaleDateString(undefined, options);
+const monthLabel = (date) => formatMonthYear(date);
+const readableDate = (value, options = { weekday: "short", month: "short", day: "2-digit", year: "numeric" }) =>
+  formatCompanyDate(String(value).slice(0, 10), options);
 const addMonths = (date, amount) => new Date(date.getFullYear(), date.getMonth() + amount, 1);
 const monthRange = (date) => ({
   from: dateKey(new Date(date.getFullYear(), date.getMonth(), 1)),
@@ -218,7 +219,7 @@ export default function CompanyHolidayCalendar() {
             <div className="holiday-list" aria-live="polite">
               {loading && holidays.length === 0 ? <div className="holiday-list-empty">Loading…</div> : visibleHolidays.length === 0 ? <div className="holiday-list-empty">No holidays scheduled for this period.</div> : visibleHolidays.map((holiday) => <article key={holiday.id} className={`holiday-list-item ${String(holiday.holiday_date).slice(0, 10) === selectedDate ? "is-selected" : ""}`}>
                 <button type="button" className="holiday-list-item__select" onClick={() => selectHoliday(holiday)}>
-                  <span className="holiday-list-item__date"><strong>{parseDate(holiday.holiday_date).getDate()}</strong><small>{parseDate(holiday.holiday_date).toLocaleDateString(undefined, { month: "short" })}</small></span>
+                  <span className="holiday-list-item__date"><strong>{parseDate(holiday.holiday_date).getDate()}</strong><small>{formatCompanyDate(String(holiday.holiday_date).slice(0, 10), { month: "short" })}</small></span>
                   <span className="holiday-list-item__content"><strong>{holiday.name}</strong><small>{readableDate(holiday.holiday_date)} · {holiday.is_optional ? "Optional" : "Company holiday"}</small><span>{holiday.description || "No reason provided."}</span></span>
                 </button>
                 {canManage && <div className="holiday-list-item__actions"><button type="button" aria-label={`Edit ${holiday.name}`} onClick={() => openEdit(holiday)}><Pencil size={15} /></button><button type="button" aria-label={`Delete ${holiday.name}`} onClick={() => deleteHoliday(holiday)}><Trash2 size={15} /></button></div>}

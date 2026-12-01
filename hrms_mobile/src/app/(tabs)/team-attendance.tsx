@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { formatCompanyDate, formatMonthYear, formatTime as formatIstTime, getCompanyLocalDate } from "../../utils/date";
 import {
   CalendarCheck,
   ChevronLeft,
@@ -25,7 +26,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
-import { formatCompanyDate } from "../../utils/date";
 
 interface TeamMemberAttendance {
   employee_id: number;
@@ -81,13 +81,12 @@ const STATUS_FILTERS = [
 
 function formatTime(iso: string | null): string {
   if (!iso) return "--:--";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const formatted = formatIstTime(iso);
+  return formatted === "--" ? "--:--" : formatted;
 }
 
 function getLocalYMD(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return getCompanyLocalDate(d);
 }
 
 export default function TeamAttendanceScreen() {
@@ -137,11 +136,11 @@ export default function TeamAttendanceScreen() {
     const total = new Date(y, m, 0).getDate();
     const list: { date: string; day: number; weekday: string }[] = [];
     for (let d = 1; d <= total; d++) {
-      const dt = new Date(y, m - 1, d);
+      const ymd = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       list.push({
-        date: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        date: ymd,
         day: d,
-        weekday: dt.toLocaleDateString("en-US", { weekday: "short" }),
+        weekday: formatCompanyDate(ymd, { weekday: "short" }),
       });
     }
     return list;
@@ -227,8 +226,7 @@ export default function TeamAttendanceScreen() {
   };
 
   const monthTitle = useMemo(() => {
-    const [y, m] = selectedMonth.split("-").map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    return formatMonthYear(`${selectedMonth}-01`);
   }, [selectedMonth]);
 
   const onRefresh = () => {

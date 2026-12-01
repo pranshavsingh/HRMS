@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import { formatShortDate } from "../utils/date";
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -1109,7 +1110,7 @@ export default function Roster() {
                           <td className="p-4 font-semibold text-emerald-400">{a.shift_name} ({a.shift_code})</td>
                           <td className="p-4">v{a.shift_version_number}</td>
                           <td className="p-4">{a.start_time?.slice(0, 5)} - {a.end_time?.slice(0, 5)}</td>
-                          <td className="p-4">{a.effective_from} → {a.effective_to || "Indefinite"}</td>
+                          <td className="p-4">{formatShortDate(a.effective_from)} → {a.effective_to ? formatShortDate(a.effective_to) : "Indefinite"}</td>
                           <td className="p-4">
                             <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${a.status === "published"
                               ? "bg-emerald-950 text-emerald-400 border border-emerald-800"

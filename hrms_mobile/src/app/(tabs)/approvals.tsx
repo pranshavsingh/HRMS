@@ -17,14 +17,14 @@ import PendingCountBadge from "../../components/PendingCountBadge";
 import LocationDisplay from "../../components/LocationDisplay";
 import PaginatedFlatList from "../../components/pagination/PaginatedFlatList";
 import { useCursorPagination } from "../../hooks/useCursorPagination";
-import { formatCompanyDate, formatCompanyDateRange } from "../../utils/date";
+import { formatCompanyDate, formatCompanyDateRange, formatTime } from "../../utils/date";
 import { Image } from "expo-image";
-import { 
-  Check, 
-  X, 
-  Eye, 
-  Calendar, 
-  FileText, 
+import {
+  Check,
+  X,
+  Eye,
+  Calendar,
+  FileText,
   User
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -96,14 +96,7 @@ export default function ApprovalsScreen() {
   const punchQueue: PunchException[] = punchPag.items
     .map((r: any) => {
       const timeVal = r.review_type === "in" ? r.punch_in_time : r.punch_out_time;
-      let formattedTime = "--";
-      if (timeVal) {
-        try {
-          formattedTime = new Date(timeVal).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        } catch {
-          formattedTime = timeVal;
-        }
-      }
+      const formattedTime = formatTime(timeVal);
       return {
         id: r.approval_id,
         employee_name: r.employee_name || r.employee,

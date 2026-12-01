@@ -15,7 +15,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../services/api";
 import { useRealtime } from "../context/RealtimeContext";
-import { formatCompanyDate } from "../utils/date";
+import { formatCompanyDate, formatMonthYear } from "../utils/date";
 
 interface RegisterDay {
   date: string;
@@ -131,8 +131,7 @@ export default function TeamEmployeeRegisterScreen() {
   };
 
   const monthTitle = useMemo(() => {
-    const [y, m] = selectedMonth.split("-").map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    return formatMonthYear(`${selectedMonth}-01`);
   }, [selectedMonth]);
 
   const renderDay = ({ item }: { item: RegisterDay }) => {

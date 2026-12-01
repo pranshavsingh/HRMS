@@ -13,6 +13,7 @@ import Pagination from "../../components/common/Pagination";
 import { usePagination } from "../../hooks/usePagination";
 import API from "../../api/axios";
 import { useRealtime } from "../../context/RealtimeContext";
+import { formatShortDate } from "../../utils/date";
 
 const emptyDashboard = {
   own_summary: {
@@ -211,7 +212,7 @@ export default function ManagerDashboard() {
                       className="border-t border-slate-100 transition hover:bg-slate-50/80"
                     >
                       <td className="px-6 py-4 font-medium text-slate-900">
-                        {item.date}
+                        {formatShortDate(item.date)}
                       </td>
                       <td className="px-6 py-4 text-slate-700">
                         {item.punch_in || "--"}

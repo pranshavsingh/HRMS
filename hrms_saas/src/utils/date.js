@@ -1,117 +1,216 @@
-export const COMPANY_TIMEZONE = "Asia/Kolkata";
-
 /**
- * Returns today's date or an offset date as YYYY-MM-DD in company timezone (Asia/Kolkata).
- * Eliminates UTC date boundary shift defects for users in India.
+ * Centralized HRMS date & time formatting utilities.
+ * Global standard: en-IN locale, Asia/Kolkata (IST) timezone.
  *
- * @param {Date|string|number} [date=new Date()] Base date
- * @param {number} [offsetDays=0] Positive number to subtract days (e.g. 29 for 29 days ago)
- * @returns {string} YYYY-MM-DD format
+ * - UTC timestamps (Z / explicit offset) convert to Asia/Kolkata.
+ * - Pure date-only strings (YYYY-MM-DD) are treated as calendar dates and never shifted.
+ * - Null, undefined, and invalid values safely return "--" (or "" for input helpers).
  */
-export function getCompanyLocalDate(date = new Date(), offsetDays = 0) {
-  let target = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(target.getTime())) target = new Date();
-  if (offsetDays !== 0) {
-    target = new Date(target.getTime() - offsetDays * 24 * 60 * 60 * 1000);
-  }
 
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: COMPANY_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(target);
+export const COMPANY_TIMEZONE = "Asia/Kolkata";
+export const COMPANY_LOCALE = "en-IN";
 
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-  return `${year}-${month}-${day}`;
+function normalizeMeridiem(str) {
+  return String(str).replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
 }
 
 /**
- * Formats a date value (ISO timestamp or YYYY-MM-DD date string) as DD MMM YYYY in company timezone.
- *
- * @param {Date|string|number} value
- * @param {Intl.DateTimeFormatOptions} [options]
- * @returns {string} e.g. "23 Nov 2026"
+ * Parses a Date, timestamp, ISO string, or pure YYYY-MM-DD calendar string safely.
+ * Pure YYYY-MM-DD strings are anchored at 12:00:00Z so they never shift across
+ * calendar days when formatted in Asia/Kolkata.
  */
-export function formatCompanyDate(value, options = {}) {
-  if (!value) return "--";
+export function parseDateSafe(value) {
+  if (value === null || value === undefined || value === "") return null;
 
-  // If date-only string YYYY-MM-DD, parse year/month/day at noon to avoid timezone boundary shifts
-  if (typeof value === "string") {
-    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
-      const [, y, m, d] = match;
-      const date = new Date(Number(y), Number(m) - 1, Number(d), 12, 0, 0);
-      return new Intl.DateTimeFormat("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: COMPANY_TIMEZONE,
-        ...options,
-      }).format(date);
-    }
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
   }
 
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
 
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
+    const match = trimmed.match(DATE_ONLY_REGEX);
+    if (match) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const dt = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+      if (
+        dt.getUTCFullYear() !== year ||
+        dt.getUTCMonth() !== month - 1 ||
+        dt.getUTCDate() !== day
+      ) {
+        return null;
+      }
+      return dt;
+    }
+
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  if (typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  return null;
+}
+
+function formatWithIntl(value, options) {
+  const date = parseDateSafe(value);
+  if (!date) return "--";
+  return new Intl.DateTimeFormat(COMPANY_LOCALE, {
     timeZone: COMPANY_TIMEZONE,
     ...options,
   }).format(date);
 }
 
 /**
- * Formats a timestamp as DD MMM YYYY, hh:mm a in company timezone.
- *
- * @param {Date|string|number} value
- * @returns {string} e.g. "23 Nov 2026, 03:30 pm"
+ * Returns YYYY-MM-DD in Asia/Kolkata timezone (e.g. "2026-12-01").
  */
-export function formatCompanyDateTime(value) {
-  if (!value) return "--";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
+export function getCompanyLocalDate(dateInput = new Date()) {
+  const date = parseDateSafe(dateInput);
+  if (!date) return "";
 
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
+  const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: COMPANY_TIMEZONE,
-  }).format(date);
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const y = parts.find((p) => p.type === "year")?.value;
+  const m = parts.find((p) => p.type === "month")?.value;
+  const d = parts.find((p) => p.type === "day")?.value;
+  return y && m && d ? `${y}-${m}-${d}` : "";
 }
 
 /**
- * Formats a time value as hh:mm a in company timezone.
- *
- * @param {Date|string|number} value
- * @returns {string} e.g. "09:30 AM"
+ * Alias for HTML <input type="date"> values (YYYY-MM-DD in Asia/Kolkata).
  */
-export function formatCompanyTime(value) {
-  if (!value || value === "--" || value === "Pending") return value || "--";
+export function formatDateForInput(value) {
+  if (value === undefined || value === null || value === "") return "";
+  return getCompanyLocalDate(value);
+}
 
-  if (typeof value === "string" && /^\d{1,2}:\d{2}(:\d{2})?$/.test(value.trim())) {
-    const [h, m] = value.trim().split(":").map(Number);
-    const period = h >= 12 ? "PM" : "AM";
-    const h12 = h % 12 || 12;
-    return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
-  }
+/**
+ * Full date: "01 December 2026"
+ */
+export function formatDate(value) {
+  return formatWithIntl(value, {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+}
 
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
+/**
+ * Short date: "01 Dec 2026"
+ */
+export function formatShortDate(value) {
+  return formatWithIntl(value, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
-  return new Intl.DateTimeFormat("en-IN", {
+/**
+ * Numeric date: "01/12/2026"
+ */
+export function formatNumericDate(value) {
+  return formatWithIntl(value, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+/**
+ * Time: "09:00 AM"
+ */
+export function formatTime(value, options = {}) {
+  const formatted = formatWithIntl(value, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
-    timeZone: COMPANY_TIMEZONE,
-  }).format(date);
+    ...options,
+  });
+  return formatted === "--" ? "--" : normalizeMeridiem(formatted);
+}
+
+/**
+ * Full datetime: "01 Dec 2026, 09:00 AM"
+ */
+export function formatDateTime(value) {
+  const date = parseDateSafe(value);
+  if (!date) return "--";
+  return `${formatShortDate(date)}, ${formatTime(date)}`;
+}
+
+/**
+ * Date with weekday: "Tuesday, 01 December 2026"
+ */
+export function formatDateWithWeekday(value) {
+  return formatWithIntl(value, {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/**
+ * Month and year: "December 2026"
+ */
+export function formatMonthYear(value) {
+  return formatWithIntl(value, {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/**
+ * Relative date: "Today" / "Yesterday" / "29 Nov 2026"
+ */
+export function formatRelativeDate(value, nowInput = new Date()) {
+  const targetDate = parseDateSafe(value);
+  if (!targetDate) return "--";
+  const targetYmd = getCompanyLocalDate(targetDate);
+  if (!targetYmd) return "--";
+
+  const todayDate = parseDateSafe(nowInput) || new Date();
+  const todayYmd = getCompanyLocalDate(todayDate);
+  const yesterdayYmd = getCompanyLocalDate(new Date(todayDate.getTime() - 24 * 60 * 60 * 1000));
+
+  if (targetYmd === todayYmd) return "Today";
+  if (targetYmd === yesterdayYmd) return "Yesterday";
+  return formatShortDate(value);
+}
+
+/**
+ * Backward-compatible company date formatter (defaults to "01 Dec 2026",
+ * or accepts custom Intl.DateTimeFormatOptions).
+ */
+export function formatCompanyDate(value, options) {
+  if (!options) return formatShortDate(value);
+  return formatWithIntl(value, options);
+}
+
+/**
+ * Backward-compatible company datetime formatter: "01 Dec 2026, 09:00 AM".
+ */
+export function formatCompanyDateTime(value) {
+  return formatDateTime(value);
+}
+
+/**
+ * Backward-compatible company time formatter: "09:00 AM".
+ */
+export function formatCompanyTime(value, options = {}) {
+  return formatTime(value, options);
 }

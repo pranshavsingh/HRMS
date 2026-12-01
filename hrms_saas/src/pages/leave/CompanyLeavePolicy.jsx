@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import API from "../../api/axios";
 import { usePopup } from "../../context/PopupContext";
+import { formatDateTime } from "../../utils/date";
 
 const defaultType = (suffix = "") => ({
   leave_code: suffix ? `new_leave_${suffix}` : "new_leave",
@@ -62,12 +63,6 @@ const isValidTimezone = (tz) => {
 const formatDateShort = (value) => {
   if (!value) return "—";
   return String(value).slice(0, 10);
-};
-
-const formatDateTime = (value) => {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
 };
 
 const STATUS_BADGE = {

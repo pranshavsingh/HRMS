@@ -11,6 +11,7 @@ import Loader from "../../components/common/Loader";
 import Pagination from "../../components/common/Pagination";
 import API from "../../api/axios";
 import { useRealtime } from "../../context/RealtimeContext";
+import { formatShortDate } from "../../utils/date";
 
 const emptyDashboard = {
   people_summary: {
@@ -148,7 +149,7 @@ export default function HRDashboard() {
                     <tr key={`${item.employee}-${item.date}-${index}`} className="border-t border-slate-100 transition hover:bg-slate-50/80">
                       <td className="px-6 py-4 font-medium text-slate-900">{item.employee}</td>
                       <td className="px-6 py-4 text-slate-700 capitalize">{item.role}</td>
-                      <td className="px-6 py-4 text-slate-700">{item.date}</td>
+                      <td className="px-6 py-4 text-slate-700">{formatShortDate(item.date)}</td>
                       <td className="px-6 py-4">
                         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold capitalize ring-1 ${statusTone(item.status)}`}>
                           {item.status}

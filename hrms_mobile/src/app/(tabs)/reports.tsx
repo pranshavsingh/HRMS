@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
+import { formatMonthYear } from "../../utils/date";
 import { FileSpreadsheet, Calendar, Settings, Download, ShieldAlert } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -134,7 +135,7 @@ export default function ReportsScreen() {
               const date = new Date(today.getFullYear(), today.getMonth() + offset, 1);
               const mStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
               const active = month === mStr;
-              const label = date.toLocaleString("default", { month: "long", year: "numeric" });
+              const label = formatMonthYear(date);
               return (
                 <TouchableOpacity
                   key={mStr}

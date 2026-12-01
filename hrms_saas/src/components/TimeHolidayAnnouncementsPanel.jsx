@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useRealtime } from "../context/RealtimeContext";
 import { timeHolidaysApi } from "../api/time-holidays.api";
+import { formatDateTime } from "../utils/date";
 
 const STATUS_STYLES = {
   published: { bg: "#ecfdf3", color: "#027a48", border: "#abefc6", label: "Published" },
@@ -29,19 +30,6 @@ function formatTime12(timeStr) {
   const ampm = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
-}
-
-function formatDateTime(dt) {
-  if (!dt) return "--";
-  const d = new Date(dt);
-  if (Number.isNaN(d.getTime())) return String(dt);
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function todayStr() {

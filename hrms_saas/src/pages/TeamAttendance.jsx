@@ -13,6 +13,7 @@ import Layout from "../components/layout/Layout";
 import Loader from "../components/common/Loader";
 import Pagination from "../components/common/Pagination";
 import LocationDisplay from "../components/common/LocationDisplay";
+import { formatShortDate } from "../utils/date";
 import { usePagination } from "../hooks/usePagination";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -519,8 +520,8 @@ export default function TeamAttendance() {
                             <span
                               title={
                                 cell.holiday_name
-                                  ? `${cell.date} | Holiday: ${cell.holiday_name}`
-                                  : `${cell.date} | ${cell.punch_in} - ${cell.punch_out} | ${formatHours(cell.work_hours)}`
+                                  ? `${formatShortDate(cell.date)} | Holiday: ${cell.holiday_name}`
+                                  : `${formatShortDate(cell.date)} | ${cell.punch_in} - ${cell.punch_out} | ${formatHours(cell.work_hours)}`
                               }
                               className={`inline-flex min-w-[32px] justify-center rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                 codeStyles[cell.code] || codeStyles.A
@@ -706,7 +707,7 @@ export default function TeamAttendance() {
                     ) : (
                       data.selected_employee_detail.history.map((item, index) => (
                         <tr key={`${item.date}-${index}`} className="border-t border-slate-100">
-                          <td className="px-6 py-4 font-medium text-slate-900">{item.date}</td>
+                          <td className="px-6 py-4 font-medium text-slate-900">{formatShortDate(item.date)}</td>
                           <td className="px-6 py-4 text-slate-700">{item.status}</td>
                           <td className="px-6 py-4 text-slate-700">{item.punch_in}</td>
                           <td className="px-6 py-4 text-slate-700">{item.punch_out}</td>
@@ -776,7 +777,7 @@ export default function TeamAttendance() {
                 <div>
                   <h3 className="text-xl font-bold text-slate-900">Attendance Photo Verification</h3>
                   <p className="text-sm text-slate-500 mt-1">
-                    {photoModal.employeeName} | {photoModal.date}
+                    {photoModal.employeeName} | {formatShortDate(photoModal.date)}
                   </p>
                 </div>
                 <button

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { faceKioskApi } from "../api/face-kiosk.api";
+import { formatDateTime, formatTime } from "../utils/date";
 
 export default function KioskManagementPanel({ sites = [], canManage = false }) {
   const [kiosks, setKiosks] = useState([]);
@@ -191,7 +192,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
                     </span>
                   </td>
                   <td className="py-3 pr-4 text-slate-500">
-                    {k.last_seen_at ? new Date(k.last_seen_at).toLocaleString() : "Never"}
+                    {k.last_seen_at ? formatDateTime(k.last_seen_at) : "Never"}
                   </td>
                   <td className="py-3 text-right">
                     <div className="inline-flex items-center gap-1.5">
@@ -246,7 +247,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
               <button type="button" onClick={() => setPairingInfo(null)}><X size={18} /></button>
             </div>
             <p className="text-xs text-slate-600">
-              Scan this QR code on <strong>{pairingInfo.device_name}</strong> ({pairingInfo.site_name}). Expires at {new Date(pairingInfo.expires_at).toLocaleTimeString()}.
+              Scan this QR code on <strong>{pairingInfo.device_name}</strong> ({pairingInfo.site_name}). Expires at {formatTime(pairingInfo.expires_at)}.
             </p>
             {qrDataUrl && <img src={qrDataUrl} alt="Kiosk Pairing QR" className="mx-auto rounded-xl border border-slate-200" />}
             <div className="rounded-lg bg-slate-100 p-2 text-[11px] font-mono break-all text-slate-700">
@@ -274,7 +275,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
                   <div key={row.id} className="rounded-lg border border-slate-200 p-2.5 text-xs">
                     <div className="flex justify-between font-semibold text-slate-800">
                       <span>{row.action}</span>
-                      <span>{new Date(row.created_at).toLocaleString()}</span>
+                      <span>{formatDateTime(row.created_at)}</span>
                     </div>
                     <div className="text-slate-500 mt-0.5">Actor: {row.username || "system"}</div>
                   </div>

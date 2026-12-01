@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { formatDateTime } from "../utils/date";
 import {
   Bell,
   Calendar,
@@ -390,7 +391,7 @@ export default function Notifications() {
                     </div>
                     <p className="text-sm text-slate-600 mt-1">{item.message}</p>
                     <p className="text-xs text-slate-400 mt-1.5">
-                      {new Date(item.createdAt).toLocaleString()}
+                      {formatDateTime(item.createdAt)}
                     </p>
                   </div>
                 </button>

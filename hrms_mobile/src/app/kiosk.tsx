@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
+import { formatDateWithWeekday, formatTime } from "../utils/date";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { WebView } from "react-native-webview";
 import {
@@ -608,7 +609,7 @@ export default function KioskScreen() {
             ID: {confirmation.employee?.employee_code} · {confirmation.employee?.site_name}
           </Text>
           <Text style={styles.timeText}>
-            {new Date(confirmation.server_time).toLocaleTimeString()}
+            {formatTime(confirmation.server_time)}
           </Text>
           <View style={{ flexDirection: "row", gap: 12, width: "100%", marginTop: 12 }}>
             <TouchableOpacity style={[styles.secondaryBtn, { flex: 1 }]} onPress={handleCancelConfirmation}>
@@ -633,7 +634,7 @@ export default function KioskScreen() {
         <CheckCircle2 size={72} color="#027A48" />
         <Text style={[styles.title, { color: "#027A48", marginTop: 16 }]}>{successData.action}</Text>
         <Text style={styles.subtitle}>{successData.employeeName}</Text>
-        <Text style={styles.timeText}>{new Date(successData.serverTime).toLocaleTimeString()}</Text>
+        <Text style={styles.timeText}>{formatTime(successData.serverTime)}</Text>
       </SafeAreaView>
     );
   }
@@ -656,8 +657,8 @@ export default function KioskScreen() {
 
       <View style={styles.idleCenter}>
         <Clock size={32} color="#2457D6" />
-        <Text style={styles.clockBig}>{nowDisplay.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</Text>
-        <Text style={styles.dateSub}>{nowDisplay.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text>
+        <Text style={styles.clockBig}>{formatTime(nowDisplay, { second: "2-digit" })}</Text>
+        <Text style={styles.dateSub}>{formatDateWithWeekday(nowDisplay)}</Text>
 
         {errorMsg ? (
           <View style={styles.errorBanner}>

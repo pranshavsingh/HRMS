@@ -13,14 +13,13 @@ import { useLocalSearchParams } from "expo-router";
 import { AlertCircle, Calendar, Clock } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../services/api";
-import { formatCompanyDate } from "../utils/date";
+import { formatCompanyDate, formatTime } from "../utils/date";
 import LocationDisplay from "../components/LocationDisplay";
 
 function fmtTime(iso: string | null) {
   if (!iso) return "--:--";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const formatted = formatTime(iso);
+  return formatted === "--" ? "--:--" : formatted;
 }
 
 export default function TeamDailyAttendanceScreen() {

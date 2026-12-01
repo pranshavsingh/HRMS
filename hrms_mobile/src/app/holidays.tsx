@@ -5,7 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../services/api";
 import { useRealtime } from "../context/RealtimeContext";
-import { formatCompanyDate } from "../utils/date";
+import { formatCompanyDate, formatMonthYear } from "../utils/date";
 
 type Holiday = {
   id: number;
@@ -90,7 +90,7 @@ export default function HolidaysScreen() {
       <View style={styles.heading}><CalendarDays color="#2457D6" size={26} /><View><Text style={styles.title}>Holiday Calendar</Text><Text style={styles.subtitle}>Company holidays and observances</Text></View></View>
       <View style={styles.monthBar}>
         <TouchableOpacity accessibilityLabel="Previous month" onPress={() => changeMonth(-1)} style={styles.arrow}><ChevronLeft color="#68758A" /></TouchableOpacity>
-        <Text style={styles.month}>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
+        <Text style={styles.month}>{formatMonthYear(month)}</Text>
         <TouchableOpacity accessibilityLabel="Next month" onPress={() => changeMonth(1)} style={styles.arrow}><ChevronRight color="#68758A" /></TouchableOpacity>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -104,7 +104,7 @@ export default function HolidaysScreen() {
           const dateStr = String(item.holiday_date || "").slice(0, 10);
           const d = dateStr ? new Date(`${dateStr}T00:00:00`) : new Date();
           const day = !isNaN(d.getTime()) ? String(d.getDate()) : "--";
-          const weekday = !isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { weekday: "short" }) : "";
+          const weekday = dateStr ? formatCompanyDate(dateStr, { weekday: "short" }) : "";
           const fullFormattedDate = formatCompanyDate(item.holiday_date);
 
           return (

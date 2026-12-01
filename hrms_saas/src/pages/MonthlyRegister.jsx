@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { formatShortDate } from "../utils/date";
 import {
   Calendar,
   CalendarDays,
@@ -382,7 +383,7 @@ export default function MonthlyRegister() {
               <div>
                 <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">Attendance Detail</span>
                 <h3 className="text-lg font-black text-slate-900 mt-0.5">
-                  {selectedCell.date} ({selectedCell.weekday})
+                  {formatShortDate(selectedCell.date)} ({selectedCell.weekday})
                 </h3>
               </div>
               <button
@@ -508,7 +509,7 @@ export default function MonthlyRegister() {
               <div>
                 <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">Regularization Request</span>
                 <h3 className="text-lg font-black text-slate-900 mt-0.5">
-                  Regularize {regularizeCell.date}
+                  Regularize {formatShortDate(regularizeCell.date)}
                 </h3>
               </div>
               <button

@@ -12,6 +12,7 @@ import Layout from "../components/layout/Layout";
 import Loader from "../components/common/Loader";
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
+import { formatShortDate } from "../utils/date";
 
 const emptyTeamDashboard = {
   team_summary: {
@@ -199,7 +200,7 @@ export default function TeamDashboard() {
                       <td className="px-6 py-4 font-medium text-slate-900">
                         {item.employee}
                       </td>
-                      <td className="px-6 py-4 text-slate-700">{item.date}</td>
+                      <td className="px-6 py-4 text-slate-700">{formatShortDate(item.date)}</td>
                       <td className="px-6 py-4">
                         <span
                           className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold capitalize ring-1 ${statusTone(item.status)}`}

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import api from "../services/api";
-import { formatCompanyDate } from "../utils/date";
+import { formatCompanyDate, formatMonthYear } from "../utils/date";
 
 interface EmployeeTarget {
   id: number;
@@ -114,10 +114,7 @@ export default function EmployeeRegisterModal({ employee, onClose }: EmployeeReg
     setSelectedMonth(nextStr);
   };
 
-  const monthLabel = (() => {
-    const [y, m] = selectedMonth.split("-").map(Number);
-    return new Date(y, m - 1, 1).toLocaleString("default", { month: "long", year: "numeric" });
-  })();
+  const monthLabel = formatMonthYear(`${selectedMonth}-01`);
 
   const cellMap = new Map<string, RegisterCell>();
   if (Array.isArray(empRow?.cells)) {

@@ -18,6 +18,7 @@ import axios from "axios";
 import { usePopup } from "../context/PopupContext";
 import { useRealtime } from "../context/RealtimeContext";
 import * as faceapi from "@vladmandic/face-api";
+import { formatTime } from "../utils/date";
 
 let faceModelsPromise = null;
 
@@ -976,7 +977,7 @@ export default function Attendance() {
                             {elapsedTime}
                           </h3>
                           <p className="mt-2 text-xs text-emerald-600">
-                            Punched in at {new Date(activePunch.punch_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+                            Punched in at {formatTime(activePunch.punch_in_time, { second: "2-digit" })}
                           </p>
                         </div>
                       )
@@ -1094,7 +1095,7 @@ export default function Attendance() {
                   value={
                     activePunch?.is_punched_in || activePunch?.is_punch_out_pending
                       ? (activePunch.punch_in_status === "approved"
-                          ? new Date(activePunch.punch_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
+                          ? formatTime(activePunch.punch_in_time, { second: "2-digit" })
                           : "Pending Approval")
                       : (cameraState !== "idle" && type === "in"
                           ? "Recorded on submission"
