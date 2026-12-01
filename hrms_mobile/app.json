@@ -15,7 +15,6 @@
     "android": {
       "package": "com.pranshavsingh.hrms",
       "versionCode": 1,
-      "googleServicesFile": "$GOOGLE_SERVICES_JSON",
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
