@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 interface CameraViewOverlayProps {
   message?: string;
@@ -10,7 +10,6 @@ export default function CameraViewOverlay({
   message = "Center your face within the oval",
   status = "neutral",
 }: CameraViewOverlayProps) {
-  const { height } = useWindowDimensions();
 
   const getBorderColor = () => {
     switch (status) {
@@ -38,14 +37,12 @@ export default function CameraViewOverlay({
     }
   };
 
-  const topSegmentHeight = Math.max(16, (height - 300) / 2);
-
   return (
     <View style={StyleSheet.absoluteFill}>
       {/* Outer semi-transparent background mask */}
       <View style={styles.maskContainer}>
-        {/* Top bar dynamically computed from window dimensions */}
-        <View style={[styles.maskSegment, { height: topSegmentHeight }]} />
+        {/* Top bar dynamically balanced inside container so oval sits centered above footer */}
+        <View style={[styles.maskSegment, { flex: 0.85 }]} />
 
         {/* Middle row containing left-side mask, center cut-out, right-side mask */}
         <View style={styles.middleRow}>
@@ -66,7 +63,7 @@ export default function CameraViewOverlay({
         </View>
 
         {/* Bottom bar */}
-        <View style={[styles.maskSegment, { flex: 1 }]}>
+        <View style={[styles.maskSegment, { flex: 1.15, justifyContent: "flex-start", paddingTop: 14 }]}>
           <Text style={[styles.guideText, { backgroundColor: getMessageBgColor() }]}>
             {message}
           </Text>
@@ -117,7 +114,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.5,
     textAlign: "center",
-    marginTop: 15,
     backgroundColor: "rgba(15, 23, 42, 0.8)",
     paddingVertical: 8,
     paddingHorizontal: 16,

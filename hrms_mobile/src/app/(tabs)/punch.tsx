@@ -384,31 +384,22 @@ const HTML_CONTENT = `
         if (!modelsLoaded || video.paused || video.ended || video.videoWidth === 0 || video.videoHeight === 0) {
           throw new Error('Camera is not ready.');
         }
-        if (evalCanvas.width !== video.videoWidth) evalCanvas.width = video.videoWidth;
-        if (evalCanvas.height !== video.videoHeight) evalCanvas.height = video.videoHeight;
-        const evalCtx = evalCanvas.getContext('2d', { willReadFrequently: true });
-        evalCtx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
 
-        const detections = await faceapi
-          .detectAllFaces(evalCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: CFG.inputSize, scoreThreshold: CFG.scoreThreshold }))
-          .withFaceLandmarks();
-        const check = evaluateFaceDetections(detections, video.videoWidth, video.videoHeight, evalCtx);
-        if (!check.ok) {
-          stableFrames = 0;
-          sendMsg({ type: 'CAPTURE_FAILED', error: check.message });
-          return;
-        }
-
-        if (outputCanvas.width !== video.videoWidth) outputCanvas.width = video.videoWidth;
-        if (outputCanvas.height !== video.videoHeight) outputCanvas.height = video.videoHeight;
+        // Skip re-running faceapi detection on tap; live loop already validated stable face alignment.
+        const maxW = 640;
+        const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
+        const outW = Math.round(video.videoWidth * scale);
+        const outH = Math.round(video.videoHeight * scale);
+        if (outputCanvas.width !== outW) outputCanvas.width = outW;
+        if (outputCanvas.height !== outH) outputCanvas.height = outH;
         const outCtx = outputCanvas.getContext('2d');
         outCtx.save();
-        outCtx.translate(outputCanvas.width, 0);
+        outCtx.translate(outW, 0);
         outCtx.scale(-1, 1);
-        outCtx.drawImage(evalCanvas, 0, 0);
+        outCtx.drawImage(video, 0, 0, outW, outH);
         outCtx.restore();
 
-        const dataUrl = outputCanvas.toDataURL('image/jpeg', 0.9);
+        const dataUrl = outputCanvas.toDataURL('image/jpeg', 0.72);
         const base64 = dataUrl.split(',')[1];
         sendMsg({ type: 'CAPTURE_SUCCESS', base64: base64 });
       } catch (err) {
@@ -471,6 +462,9 @@ export default function PunchScreen() {
     accuracy?: number | null;
   } | null>(null);
   const gpsCancelRef = useRef<{ aborted: boolean }>({ aborted: false });
+  const latestGpsRef = useRef<any>(null);
+  const gpsPromiseRef = useRef<Promise<any> | null>(null);
+  const uploadParamsRef = useRef<any>(null);
 
   // WebView Face API References and States
   const webViewRef = useRef<any>(null);
@@ -596,13 +590,24 @@ export default function PunchScreen() {
     gpsCancelRef.current.aborted = true;
     const cancelToken = { aborted: false };
     gpsCancelRef.current = cancelToken;
+    latestGpsRef.current = null;
+    uploadParamsRef.current = null;
+
+    // Prefetch signed Cloudinary upload params in parallel with GPS & face alignment
+    api
+      .get("/attendance/upload-params/")
+      .then((res) => {
+        if (!cancelToken.aborted) uploadParamsRef.current = res.data;
+      })
+      .catch(() => {});
 
     try {
-      const loc = await acquireBestMobileGpsPosition({
+      const gpsPromise = acquireBestMobileGpsPosition({
         targetAccuracy: 25,
         timeoutMs: 7000,
         cancelToken,
         onSample: (sample) => {
+          latestGpsRef.current = { ...sample, acquiredAt: Date.now() };
           setCurrentCoords({
             latitude: sample.latitude,
             longitude: sample.longitude,
@@ -610,6 +615,9 @@ export default function PunchScreen() {
           });
         },
       });
+      gpsPromiseRef.current = gpsPromise;
+      const loc = await gpsPromise;
+      latestGpsRef.current = { ...loc, acquiredAt: Date.now() };
       setCurrentCoords({
         latitude: loc.latitude,
         longitude: loc.longitude,
@@ -625,6 +633,9 @@ export default function PunchScreen() {
 
   const cancelPunch = () => {
     gpsCancelRef.current.aborted = true;
+    latestGpsRef.current = null;
+    gpsPromiseRef.current = null;
+    uploadParamsRef.current = null;
     setCameraOn(false);
     setPunchType(null);
     setCurrentCoords(null);
@@ -693,30 +704,45 @@ export default function PunchScreen() {
 
   const processAndUploadCapturedSelfie = async (base64Data: string) => {
     let tempUri: string | null = null;
-    gpsCancelRef.current.aborted = true;
     const cancelToken = { aborted: false };
-    gpsCancelRef.current = cancelToken;
 
     try {
-      // 1. Freeze the already-validated frame into an immutable local file first
-      tempUri = `${FileSystem.cacheDirectory}selfie_${Date.now()}.jpg`;
-      await FileSystem.writeAsStringAsync(tempUri, base64Data, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      setValidationMsg("Face captured successfully.");
+      // Stop camera hardware & faceapi loop immediately while keeping loading UI visible
+      webViewRef.current?.postMessage(JSON.stringify({ type: "STOP_CAMERA" }));
+      setValidationMsg("Submitting attendance...");
 
-      // 2. Acquire fresh converged high-accuracy GPS AFTER the frame is frozen
-      const loc = await acquireBestMobileGpsPosition({
-        targetAccuracy: 25,
-        timeoutMs: 7000,
-        cancelToken,
-      });
+      // 1. Reuse fresh/in-flight GPS from startPunchWorkflow instead of waiting another 7s
+      let loc = latestGpsRef.current;
+      const isFresh =
+        loc &&
+        Date.now() - loc.acquiredAt < 30_000 &&
+        (loc.accuracy == null || loc.accuracy <= 50);
+
+      if (!isFresh) {
+        if (gpsPromiseRef.current) {
+          try {
+            loc = await gpsPromiseRef.current;
+          } catch {
+            loc = null;
+          }
+        }
+        if (!loc) {
+          gpsCancelRef.current.aborted = true;
+          gpsCancelRef.current = cancelToken;
+          loc = await acquireBestMobileGpsPosition({
+            targetAccuracy: 25,
+            timeoutMs: 3000,
+            cancelToken,
+          });
+        }
+      }
 
       if (loc.accuracy != null && loc.accuracy > 100) {
         Alert.alert(
           "Weak GPS Accuracy",
           `Your GPS accuracy is ±${Math.round(loc.accuracy)}m. Required accuracy is within 100 meters. Please move to an open area or enable precise location.`
         );
+        webViewRef.current?.postMessage(JSON.stringify({ type: "START_CAMERA" }));
         setSubmitting(false);
         return;
       }
@@ -730,30 +756,74 @@ export default function PunchScreen() {
       };
       pendingCoordsRef.current = coords;
 
-      const formData = new FormData();
-      formData.append("latitude", String(coords.latitude));
-      formData.append("longitude", String(coords.longitude));
-      if (coords.accuracy != null) {
-        formData.append("accuracy", String(coords.accuracy));
-      }
-      if (coords.timestamp != null) {
-        formData.append("location_timestamp", String(coords.timestamp));
-      }
-      if (coords.provider) {
-        formData.append("location_provider", String(coords.provider));
-      }
-      formData.append("photo", {
-        uri: tempUri,
-        name: `selfie_${Date.now()}.jpg`,
-        type: "image/jpeg",
-      } as any);
-
       const url = punchType === "in" ? "/attendance/punch-in/" : "/attendance/punch-out/";
-      const res = await api.post(url, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+
+      // 2. Prefer direct Cloudinary upload with base64 data URI (no disk write, no Node multipart hop)
+      let photoPublicId: string | null = null;
+      const params = uploadParamsRef.current;
+      if (params?.upload_url && params?.signature && params?.apiKey) {
+        try {
+          const cloudForm = new FormData();
+          cloudForm.append("file", `data:image/jpeg;base64,${base64Data}`);
+          cloudForm.append("api_key", String(params.apiKey));
+          cloudForm.append("timestamp", String(params.timestamp));
+          cloudForm.append("signature", String(params.signature));
+          cloudForm.append("folder", String(params.folder));
+          cloudForm.append("public_id", String(params.public_id));
+          const cloudRes = await fetch(params.upload_url, { method: "POST", body: cloudForm });
+          if (cloudRes.ok) {
+            const cloudJson = await cloudRes.json();
+            if (cloudJson?.public_id) {
+              photoPublicId = cloudJson.public_id;
+            }
+          }
+        } catch {
+          photoPublicId = null;
+        }
+      }
+
+      let res;
+      if (photoPublicId) {
+        res = await api.post(url, {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          ...(coords.accuracy != null ? { accuracy: coords.accuracy } : {}),
+          ...(coords.timestamp != null ? { location_timestamp: coords.timestamp } : {}),
+          ...(coords.provider ? { location_provider: coords.provider } : {}),
+          photo_public_id: photoPublicId,
+        });
+      } else {
+        tempUri = `${FileSystem.cacheDirectory}selfie_${Date.now()}.jpg`;
+        await FileSystem.writeAsStringAsync(tempUri, base64Data, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const formData = new FormData();
+        formData.append("latitude", String(coords.latitude));
+        formData.append("longitude", String(coords.longitude));
+        if (coords.accuracy != null) {
+          formData.append("accuracy", String(coords.accuracy));
+        }
+        if (coords.timestamp != null) {
+          formData.append("location_timestamp", String(coords.timestamp));
+        }
+        if (coords.provider) {
+          formData.append("location_provider", String(coords.provider));
+        }
+        formData.append("photo", {
+          uri: tempUri,
+          name: `selfie_${Date.now()}.jpg`,
+          type: "image/jpeg",
+        } as any);
+        res = await api.post(url, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      }
 
       Alert.alert("Punch Success", res.data.message || "Attendance log updated successfully.");
+      gpsCancelRef.current.aborted = true;
+      latestGpsRef.current = null;
+      gpsPromiseRef.current = null;
+      uploadParamsRef.current = null;
       setCameraOn(false);
       setPunchType(null);
       setCurrentCoords(null);
@@ -764,6 +834,7 @@ export default function PunchScreen() {
       Alert.alert("Punch Rejected", errMsg);
       setValidationStatus("error");
       setValidationMsg("Punch Rejected: " + (err.response?.data?.error || "Server error"));
+      webViewRef.current?.postMessage(JSON.stringify({ type: "START_CAMERA" }));
     } finally {
       // Clean up temporary selfie cache file to prevent cache storage leak
       if (tempUri) {
