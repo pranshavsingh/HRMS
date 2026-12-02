@@ -194,7 +194,7 @@ export const leaveRepository = {
 
   async findOverlappingApprovedLeaves(userId, tenantId, fromDate, toDate, tx = null) {
     return db.all(
-      "SELECT * FROM leave_leave WHERE user_id=? AND tenant_id=? AND status='approved' AND from_date <= ? AND to_date >= ?",
+      "SELECT * FROM leave_leave WHERE user_id=? AND tenant_id=? AND status IN ('approved', 'pending') AND from_date <= ? AND to_date >= ?",
       [userId, tenantId, toDate, fromDate],
       tx
     );

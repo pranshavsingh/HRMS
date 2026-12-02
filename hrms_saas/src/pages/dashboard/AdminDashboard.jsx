@@ -575,7 +575,7 @@ export default function AdminDashboard() {
                 <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
                   <MetricCardPersonal
                     title="Total Hours"
-                    value={`${personalData.total_working_hours.toFixed(2)} hrs`}
+                    value={`${Number(personalData.total_working_hours || 0).toFixed(2)} hrs`}
                     icon={<Clock3 size={20} />}
                     tone="cyan"
                   />

@@ -143,7 +143,7 @@ export default function DocumentUploadScreen() {
     }
   };
 
-  if (loading) {
+  if (loading && employees.length === 0 && !empSearchQuery) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color="#2457D6" />

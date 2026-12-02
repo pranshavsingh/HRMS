@@ -1,6 +1,16 @@
 import { db } from "../db/index.js";
 import { AppError } from "../middleware/errorHandler.js";
 
+function getCompanyLocalDateString(date = new Date()) {
+  const tz = process.env.COMPANY_TIMEZONE || "Asia/Kolkata";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 export const attendanceRepository = {
   async findOpenAttendance(userId, tx = null, forUpdate = false) {
     const lockClause = forUpdate ? " FOR UPDATE" : "";
@@ -253,9 +263,10 @@ export const attendanceRepository = {
 
   async getTeamAttendanceTodayCount(teamIds, tx = null) {
     if (!teamIds.length) return 0;
+    const todayIst = getCompanyLocalDateString();
     const row = await db.get(
-      `SELECT COUNT(DISTINCT user_id) c FROM attendance_attendance WHERE user_id IN (${teamIds.map(() => "?").join(",")}) AND date=CURDATE() AND status NOT IN ('rejected', 'leave')`,
-      teamIds,
+      `SELECT COUNT(DISTINCT user_id) c FROM attendance_attendance WHERE user_id IN (${teamIds.map(() => "?").join(",")}) AND date = ? AND status NOT IN ('rejected', 'leave')`,
+      [...teamIds, todayIst],
       tx
     );
     return Number(row?.c || 0);
@@ -263,9 +274,10 @@ export const attendanceRepository = {
 
   async getTeamAttendanceInLast7Days(teamIds, tx = null) {
     if (!teamIds.length) return [];
+    const sevenDaysAgoIst = getCompanyLocalDateString(new Date(Date.now() - 7 * 86400000));
     return db.all(
-      `SELECT user_id, date, status, punch_in_time, punch_out_time FROM attendance_attendance WHERE user_id IN (${teamIds.map(() => "?").join(",")}) AND date>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND status NOT IN ('rejected', 'leave') ORDER BY date DESC`,
-      teamIds,
+      `SELECT user_id, date, status, punch_in_time, punch_out_time FROM attendance_attendance WHERE user_id IN (${teamIds.map(() => "?").join(",")}) AND date >= ? AND status NOT IN ('rejected', 'leave') ORDER BY date DESC`,
+      [...teamIds, sevenDaysAgoIst],
       tx
     );
   },

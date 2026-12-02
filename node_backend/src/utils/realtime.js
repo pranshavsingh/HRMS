@@ -115,7 +115,7 @@ export const realtimeManager = {
       userId: user.id,
       role: user.role,
       username: user.username,
-      tenantId: user.tenant_id || user.organization_id || null,
+      tenantId: user.tenantId || user.tenant_id || user.organization_id || null,
     };
     clients.push(client);
     logger.info(`[Realtime] SSE client connected: User [${user.username}], Role [${user.role}]. Total local: ${clients.length}`);

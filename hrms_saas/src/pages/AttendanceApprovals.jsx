@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Camera,
@@ -158,9 +158,11 @@ export default function AttendanceApprovals() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const hasLoadedRef = useRef(false);
+
   // Fetch approvals from server
   const fetchApprovals = useCallback(async (showLoader = true) => {
-    if (showLoader) {
+    if (showLoader && !hasLoadedRef.current) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -208,6 +210,7 @@ export default function AttendanceApprovals() {
       console.error("Attendance approvals fetch error:", err.response?.data || err.message);
       showPopup(err.response?.data?.error || "Unable to load attendance approvals", "error");
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
       setRefreshing(false);
     }
@@ -561,7 +564,7 @@ export default function AttendanceApprovals() {
             setPage={setCurrentPage}
             pageSize={pageSize}
             changePageSize={(size) => {
-              setPageSize(size);
+              setPageSize(Number(size));
               setCurrentPage(1);
             }}
             total={totalRecords}

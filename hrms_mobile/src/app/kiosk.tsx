@@ -347,9 +347,7 @@ export default function KioskScreen() {
             },
             { headers: { "X-Kiosk-Token": kioskToken } }
           );
-          idempotencyKeyRef.current = `${res.data.transaction_id}-${Date.now()}`;
-          setConfirmation(res.data);
-          setMode("confirm");
+          await autoConfirmProposal(res.data);
         } catch (err: any) {
           setErrorMsg(err?.response?.data?.error || "Face not recognized. Please adjust your position or use Employee Code + PIN.");
           setMode("idle");
@@ -373,11 +371,9 @@ export default function KioskScreen() {
         { employee_code: empCode.trim(), pin },
         { headers: { "X-Kiosk-Token": kioskToken } }
       );
-      idempotencyKeyRef.current = `${res.data.transaction_id}-${Date.now()}`;
-      setConfirmation(res.data);
       setEmpCode("");
       setPin("");
-      setMode("confirm");
+      await autoConfirmProposal(res.data);
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.error || "Invalid employee code or PIN.");
     } finally {
@@ -385,54 +381,48 @@ export default function KioskScreen() {
     }
   };
 
-  const handleConfirmPunch = async () => {
-    if (!kioskToken || !confirmation) return;
+  const autoConfirmProposal = async (proposal: any) => {
+    if (!kioskToken || !proposal?.transaction_id) return;
+    const idempotencyKey = `${proposal.transaction_id}-${Date.now()}`;
+    idempotencyKeyRef.current = idempotencyKey;
+    setConfirmation(proposal);
+    setSuccessData(null);
     setConfirmBusy(true);
     setErrorMsg("");
+    setMode("confirm");
+
     try {
       const res = await api.post(
         "/v1/attendance/kiosk/confirm",
         {
-          transaction_id: confirmation.transaction_id,
-          idempotency_key: idempotencyKeyRef.current,
+          transaction_id: proposal.transaction_id,
+          idempotency_key: idempotencyKey,
         },
         {
           headers: {
             "X-Kiosk-Token": kioskToken,
-            "X-Idempotency-Key": idempotencyKeyRef.current,
+            "X-Idempotency-Key": idempotencyKey,
           },
         }
       );
       setSuccessData({
-        employeeName: confirmation.employee?.name,
-        action: res.data.action === "punch_out" ? "PUNCHED OUT" : "PUNCHED IN",
-        serverTime: res.data.server_time || new Date().toISOString(),
+        employeeName: proposal.employee?.name,
+        action: res.data.action === "punch_out" ? "Punch Out Successful" : "Punch In Successful",
+        serverTime: res.data.server_time || proposal.server_time || new Date().toISOString(),
       });
-      setConfirmation(null);
-      setMode("success");
       setTimeout(() => {
+        setConfirmation(null);
         setSuccessData(null);
         setMode("idle");
-      }, 3500);
+      }, 3000);
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.error || "Could not confirm punch. Please scan again.");
       setConfirmation(null);
+      setSuccessData(null);
       setMode("idle");
     } finally {
       setConfirmBusy(false);
     }
-  };
-
-  const handleCancelConfirmation = async () => {
-    if (kioskToken && confirmation?.transaction_id) {
-      void api.post(
-        "/v1/attendance/kiosk/cancel",
-        { transaction_id: confirmation.transaction_id },
-        { headers: { "X-Kiosk-Token": kioskToken } }
-      ).catch(() => {});
-    }
-    setConfirmation(null);
-    setMode("idle");
   };
 
   const handleAdminExit = async () => {
@@ -609,19 +599,22 @@ export default function KioskScreen() {
             ID: {confirmation.employee?.employee_code} · {confirmation.employee?.site_name}
           </Text>
           <Text style={styles.timeText}>
-            {formatTime(confirmation.server_time)}
+            {formatTime(successData?.serverTime || confirmation.server_time)}
           </Text>
-          <View style={{ flexDirection: "row", gap: 12, width: "100%", marginTop: 12 }}>
-            <TouchableOpacity style={[styles.secondaryBtn, { flex: 1 }]} onPress={handleCancelConfirmation}>
-              <Text style={styles.secondaryBtnText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.primaryBtn, { flex: 1, backgroundColor: isPunchOut ? "#D97706" : "#059669" }, confirmBusy && { opacity: 0.6 }]}
-              disabled={confirmBusy}
-              onPress={handleConfirmPunch}
-            >
-              <Text style={styles.primaryBtnText}>{confirmBusy ? "Saving..." : "Confirm"}</Text>
-            </TouchableOpacity>
+          <View style={{ alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12 }}>
+            {confirmBusy || !successData ? (
+              <>
+                <ActivityIndicator size="small" color={isPunchOut ? "#D97706" : "#059669"} />
+                <Text style={styles.subtitle}>Saving attendance...</Text>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 size={44} color="#059669" />
+                <Text style={[styles.title, { color: "#059669", fontSize: 17 }]}>
+                  {successData.action}
+                </Text>
+              </>
+            )}
           </View>
         </View>
       </SafeAreaView>

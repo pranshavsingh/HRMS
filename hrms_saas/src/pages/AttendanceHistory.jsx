@@ -129,8 +129,11 @@ const getReviewLabel = (item) => {
 export default function AttendanceHistory() {
   const { showPopup } = usePopup();
 
-  const today = useMemo(() => getCompanyLocalDate(new Date(), 0), []);
-  const monthAgo = useMemo(() => getCompanyLocalDate(new Date(), 29), []);
+  const today = useMemo(() => getCompanyLocalDate(new Date()), []);
+  const monthAgo = useMemo(
+    () => getCompanyLocalDate(new Date(Date.now() - 29 * 86400000)),
+    []
+  );
 
   const [draftFilters, setDraftFilters] = useState(() => ({
     startDate: monthAgo,

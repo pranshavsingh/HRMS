@@ -310,23 +310,26 @@ export const employeeDocuments = asyncHandler(async (req, res) => {
  * Generate upload signature for direct frontend uploads.
  */
 export const getCloudinarySignature = asyncHandler(async (req, res) => {
-  const params = {};
-  if (req.query.folder) {
-    const folder = String(req.query.folder).trim();
-    if (folder.includes("..")) {
-      throw new AppError("Invalid upload folder", 400);
-    }
-    const isPrivileged = ["admin", "hr", "superadmin"].includes(req.user?.role);
-    const ownDocPrefix = `employee-documents/${req.user.id}`;
-    const isOwnDocFolder = folder === ownDocPrefix || folder.startsWith(`${ownDocPrefix}/`);
-    const isAttendanceFolder = folder.startsWith("attendance/");
-    if (!isPrivileged && !isOwnDocFolder && !isAttendanceFolder) {
-      throw new AppError("Forbidden: You are not authorized to upload to this folder", 403);
-    }
-    params.folder = folder;
+  const folder = req.query.folder ? String(req.query.folder).trim() : `employee-documents/${req.user.id}`;
+  if (folder.includes("..")) {
+    throw new AppError("Invalid upload folder", 400);
   }
-  if (req.query.public_id) params.public_id = String(req.query.public_id).trim();
-  if (req.query.upload_preset) params.upload_preset = String(req.query.upload_preset).trim();
+  const isPrivileged = ["admin", "hr", "superadmin"].includes(req.user?.role);
+  const ownDocPrefix = `employee-documents/${req.user.id}`;
+  const isOwnDocFolder = folder === ownDocPrefix || folder.startsWith(`${ownDocPrefix}/`);
+  const isAttendanceFolder = folder.startsWith("attendance/");
+  if (!isPrivileged && !isOwnDocFolder && !isAttendanceFolder) {
+    throw new AppError("Forbidden: You are not authorized to upload to this folder", 403);
+  }
+
+  // Never trust client-supplied public_id or upload_preset; generate public_id server-side
+  const params = {
+    folder,
+    public_id: crypto.randomUUID(),
+  };
+  if (folder.startsWith("employee-documents/")) {
+    params.type = "private";
+  }
 
   const result = cloudinaryService.generateUploadSignature(params);
   res.json(result);

@@ -115,6 +115,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
+      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
@@ -192,6 +193,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
+      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}

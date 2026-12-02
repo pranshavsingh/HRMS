@@ -5,12 +5,18 @@ import { config } from "../config/env.js";
 import { AppError } from "../middleware/errorHandler.js";
 import auditService from "./audit.service.js";
 import attendanceRepository from "../repositories/attendance.repository.js";
-import { attendanceService } from "./attendance.service.js";
+import { attendanceService, getCompanyLocalDateString } from "./attendance.service.js";
 import siteService from "./site.service.js";
+import logger from "../utils/logger.js";
 
 const DESCRIPTOR_LENGTH = 128;
+let warnedFaceKeyFallback = false;
 
 function deriveEncryptionKey() {
+  if (!config.faceEncryptionKey && process.env.NODE_ENV === "production" && !warnedFaceKeyFallback) {
+    warnedFaceKeyFallback = true;
+    logger.warn("[Security] FACE_DESCRIPTOR_ENCRYPTION_KEY is not set; falling back to JWT_SECRET.");
+  }
   const secret = config.faceEncryptionKey || config.jwtSecret;
   return crypto.createHash("sha256").update(String(secret)).digest();
 }
@@ -70,8 +76,7 @@ export function euclideanDistance(a, b) {
 }
 
 function todayYMD() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return getCompanyLocalDateString();
 }
 
 function fullName(user) {
@@ -546,10 +551,22 @@ export const faceRecognitionService = {
       },
     };
 
-    const attResult =
-      row.detected_action === "punch_in"
-        ? await attendanceService.punchIn(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta)
-        : await attendanceService.punchOut(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta);
+    let attResult;
+    try {
+      attResult =
+        row.detected_action === "punch_in"
+          ? await attendanceService.punchIn(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta)
+          : await attendanceService.punchOut(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta);
+    } catch (err) {
+      // Revert confirmation claim to pending so transient punch errors remain retryable
+      await db.run(
+        `UPDATE workforce_kiosk_confirmation
+         SET status = 'pending', confirmed_at = NULL, idempotency_key = NULL
+         WHERE id = ? AND attendance_id IS NULL`,
+        [row.id]
+      ).catch(() => {});
+      throw err;
+    }
 
     await db.run("UPDATE workforce_kiosk_confirmation SET attendance_id = ? WHERE id = ?", [attResult.id, row.id]);
     await db.run("UPDATE workforce_kiosk_device SET last_punch_at = NOW(), last_seen_at = NOW() WHERE id = ?", [kioskDevice.id]);

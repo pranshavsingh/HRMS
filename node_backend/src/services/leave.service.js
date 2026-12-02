@@ -182,7 +182,7 @@ export const leaveService = {
 
       const overlapping = await leaveRepository.findOverlappingApprovedLeaves(userId, tenantId, fromDate, toDate, tx);
       if (overlapping && overlapping.length > 0) {
-        throw new AppError("You already have an approved leave during this date range", 400);
+        throw new AppError("You already have an approved or pending leave during this date range", 400);
       }
 
       const siteId = await siteService.getEmployeeSiteId(tenantId, userId, new Date().toISOString().slice(0, 10), tx);

@@ -246,7 +246,7 @@ export default function Leave() {
 
   const resetForm = () => {
     setForm({
-      leave_type: availableLeaveTypes[0]?.leave_code || "casual",
+      leave_type: availableLeaveTypes[0]?.value || "casual",
       from_date: today,
       to_date: today,
       reason: "",

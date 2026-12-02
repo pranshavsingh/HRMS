@@ -59,5 +59,8 @@
     "lint": "expo lint",
     "audit:prod": "npm audit --audit-level=high --omit=dev"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "ws": "^8.23.1"
+  }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -162,8 +162,10 @@ export default function LeaveApprovals() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const hasLoadedRef = useRef(false);
+
   const fetchApprovals = useCallback(async (showLoader = true) => {
-    if (showLoader) {
+    if (showLoader && !hasLoadedRef.current) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -211,6 +213,7 @@ export default function LeaveApprovals() {
       console.error("Leave approvals fetch error:", err.response?.data || err.message);
       showPopup(err.response?.data?.error || "Unable to load leave approvals", "error");
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
       setRefreshing(false);
     }
@@ -602,7 +605,7 @@ export default function LeaveApprovals() {
             setPage={setCurrentPage}
             pageSize={pageSize}
             changePageSize={(size) => {
-              setPageSize(size);
+              setPageSize(Number(size));
               setCurrentPage(1);
             }}
             total={totalRecords}

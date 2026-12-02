@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   listTitle: {
-    color: "#FFFFFF",
+    color: "#152238",
     fontSize: 18,
     fontWeight: "700",
   },

@@ -418,43 +418,25 @@ export const attendanceService = {
       // Non-fatal for status check
     }
 
-    const latest = await attendanceRepository.findLatestAttendance(userId);
+    const [latest, openAtt] = await Promise.all([
+      attendanceRepository.findLatestAttendance(userId),
+      attendanceRepository.findOpenAttendance(userId),
+    ]);
 
-    const latestShiftInfo = latest ? {
-      shift_version_id: latest.shift_version_id || null,
-      roster_entry_id: latest.roster_entry_id || null,
-      work_date: latest.work_date || latest.date || null,
-      is_unscheduled: Boolean(latest.is_unscheduled),
-      resolution_source: latest.resolution_source || null,
-      punctuality_status: latest.punctuality_status || null,
-      late_minutes: latest.late_minutes || 0,
-      early_departure_minutes: latest.early_departure_minutes || 0,
-      overtime_minutes: latest.overtime_minutes || 0,
+    const activeRow = openAtt || latest;
+    const latestShiftInfo = activeRow ? {
+      shift_version_id: activeRow.shift_version_id || null,
+      roster_entry_id: activeRow.roster_entry_id || null,
+      work_date: activeRow.work_date || activeRow.date || null,
+      is_unscheduled: Boolean(activeRow.is_unscheduled),
+      resolution_source: activeRow.resolution_source || null,
+      punctuality_status: activeRow.punctuality_status || null,
+      late_minutes: activeRow.late_minutes || 0,
+      early_departure_minutes: activeRow.early_departure_minutes || 0,
+      overtime_minutes: activeRow.overtime_minutes || 0,
     } : {};
 
-    if (!latest || latest.status === "leave" || latest.punch_in_status === "leave" || !latest.punch_in_time) {
-      return {
-        is_punched_in: false,
-        punch_in_time: null,
-        punch_in_status: null,
-        scheduled_shift: scheduledShift,
-        ...latestShiftInfo,
-        ...onLeaveInfo
-      };
-    }
-
-    if (latest.punch_in_status === "rejected") {
-      return {
-        is_punched_in: false,
-        punch_in_time: null,
-        punch_in_status: null,
-        scheduled_shift: scheduledShift,
-        ...latestShiftInfo,
-        ...onLeaveInfo
-      };
-    }
-
-    if (latest.punch_out_status === "pending") {
+    if (latest?.punch_out_status === "pending") {
       return {
         is_punched_in: false,
         is_punch_out_pending: true,
@@ -468,11 +450,12 @@ export const attendanceService = {
       };
     }
 
-    if (latest.punch_out_time === null && latest.punch_in_time !== null) {
+    // Use findOpenAttendance as single source of truth so UI state matches punchIn/punchOut
+    if (openAtt && openAtt.punch_in_time !== null) {
       return {
         is_punched_in: true,
-        punch_in_time: dbTimeToIso(latest.punch_in_time),
-        punch_in_status: latest.punch_in_status,
+        punch_in_time: dbTimeToIso(openAtt.punch_in_time),
+        punch_in_status: openAtt.punch_in_status,
         scheduled_shift: scheduledShift,
         ...latestShiftInfo,
         ...onLeaveInfo
@@ -987,6 +970,7 @@ export const attendanceService = {
         work_hours: toHours(r.punch_in_time, r.punch_out_time, r.attendance_status, r.total_hours),
         comment: r.comment,
         final_decision: r.resolved_status || null,
+        created_at: dbTimeToIso(r.created_at),
         action_at: dbTimeToIso(r.resolved_action_at),
         action_by_name: r.decider_name || null,
         can_approve: r.status === "pending" && ((category === "early_departure" || category === "overtime") || reviewStatus === "pending") && Number(r.employee_id) !== Number(userId),
@@ -1055,7 +1039,7 @@ export const attendanceService = {
         const ta = new Date(a.created_at || 0).getTime();
         const tb = new Date(b.created_at || 0).getTime();
         if (tb !== ta) return tb - ta;
-        return Number(b.id) - Number(a.id);
+        return Number(b.approval_id ?? b.id ?? 0) - Number(a.approval_id ?? a.id ?? 0);
       });
 
       let slicedSource = sorted;
@@ -1063,7 +1047,8 @@ export const attendanceService = {
         const [cTs, cId] = cursorPag.cursorValues;
         slicedSource = sorted.filter((r) => {
           const ts = new Date(r.created_at || 0).getTime();
-          return ts < cTs || (ts === cTs && Number(r.id) < Number(cId));
+          const rid = Number(r.approval_id ?? r.id ?? 0);
+          return ts < cTs || (ts === cTs && rid < Number(cId));
         });
       }
 
@@ -1071,7 +1056,7 @@ export const attendanceService = {
       return formatCursorResponse(overfetched, {
         limit: cursorPag.limit,
         scope: "att_approvals",
-        extractCursorValues: (r) => [new Date(r.created_at || 0).getTime(), Number(r.id)],
+        extractCursorValues: (r) => [new Date(r.created_at || 0).getTime(), Number(r.approval_id ?? r.id ?? 0)],
         extra: {
           records: overfetched.slice(0, cursorPag.limit),
           summary: {
@@ -1417,11 +1402,12 @@ export const attendanceService = {
        WHERE u.role IN ('employee','manager') AND u.is_active=1 AND u.deleted_at IS NULL`,
       [effectiveTenantId]
     );
+    const todayIst = getCompanyLocalDateString();
     const presentRow = await db.get(
       `SELECT COUNT(DISTINCT a.user_id) c FROM attendance_attendance a
        JOIN workforce_user_tenant w ON w.user_id = a.user_id AND w.tenant_id = ? AND w.is_active = 1
-       WHERE a.tenant_id = ? AND a.date=CURDATE() AND a.status NOT IN ('rejected', 'leave')`,
-      [effectiveTenantId, effectiveTenantId]
+       WHERE a.tenant_id = ? AND a.date = ? AND a.status NOT IN ('rejected', 'leave')`,
+      [effectiveTenantId, effectiveTenantId, todayIst]
     );
     const pendingLeaveRow = await db.get(
       "SELECT COUNT(*) c FROM leave_leave WHERE tenant_id = ? AND status='pending'",
@@ -2721,6 +2707,7 @@ export const attendanceService = {
     const cleanTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
 
     return db.transaction(async (tx) => {
+      await db.get("SELECT id FROM accounts_user WHERE id = ? FOR UPDATE", [userId], tx);
       const att = await attendanceRepository.findAttendanceById(parsedId, tx);
       if (!att) {
         throw new AppError("Attendance record not found", 404);
@@ -2776,6 +2763,10 @@ export const attendanceService = {
             throw new AppError("Punch-out time cannot be earlier than punch-in time", 400);
           }
         }
+      }
+
+      if (proposedPunchOut.getTime() > Date.now() + 60_000) {
+        throw new AppError("Punch-out time cannot be in the future", 400);
       }
 
       const effectiveTenantId = tenantId || att.tenant_id || 1;

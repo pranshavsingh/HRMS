@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, ReactNode, useCallback } from "react";
 import { AppState, AppStateStatus } from "react-native";
-import * as SecureStore from "expo-secure-store";
-import axios from "axios";
 import { useAuth } from "./AuthContext";
-import api, { setAuthToken } from "../services/api";
+import api, { isAuthFailureError, refreshAccessToken } from "../services/api";
 import { io, Socket } from "socket.io-client";
 
 interface RealtimeContextType {
@@ -21,6 +19,7 @@ export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
   const processedEventsRef = useRef<Set<string>>(new Set());
   const lastEventTimestampRef = useRef<string | null>(null);
   const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus) || "active");
+  const socketRefreshingRef = useRef(false);
 
   const triggerEvent = useCallback((event: string, dataValue: any) => {
     let data: any = null;
@@ -118,26 +117,21 @@ export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
       socket.on("connect_error", async (error) => {
         console.warn("[Realtime] Mobile Socket connection note:", error.message);
         if (error.message && error.message.includes("Invalid or expired token")) {
+          if (socketRefreshingRef.current) return;
+          socketRefreshingRef.current = true;
           try {
-            const refreshToken = await SecureStore.getItemAsync("refresh_token");
-            if (refreshToken) {
-              const res = await axios.post(`${apiBase}/auth/refresh/`, {
-                refresh_token: refreshToken,
-                platform: "mobile",
-              });
-              const newAccess = res.data?.access;
-              if (newAccess) {
-                await SecureStore.setItemAsync("token", newAccess);
-                setAuthToken(newAccess);
-                socket.auth = { token: newAccess };
-                socket.connect();
-                return;
-              }
-            }
+            const newAccess = await refreshAccessToken();
+            socket.auth = { token: newAccess };
+            socket.connect();
+            return;
           } catch (refreshErr) {
             console.warn("[Realtime] Token refresh during socket connect failed:", refreshErr);
+            if (isAuthFailureError(refreshErr)) {
+              socket.disconnect();
+            }
+          } finally {
+            socketRefreshingRef.current = false;
           }
-          socket.disconnect();
         }
       });
 

@@ -125,14 +125,6 @@ export default function EmployeesScreen() {
     );
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2457D6" />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>
       <View style={styles.filterSection}>

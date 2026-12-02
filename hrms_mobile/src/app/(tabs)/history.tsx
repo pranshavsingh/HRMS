@@ -675,7 +675,7 @@ export default function HistoryScreen() {
                 </View>
 
                 {/* Regularize Action Button */}
-                {selectedCell.attendance_id && (!selectedCell.punch_out || selectedCell.punch_out === "--") && (
+                {selectedCell.attendance_id && (!selectedCell.punch_out || selectedCell.punch_out === "--" || selectedCell.punch_out === "Pending") && (
                   <TouchableOpacity
                     style={styles.modalRegBtn}
                     onPress={() => handleOpenRegularizeFromCell(selectedCell)}

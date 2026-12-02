@@ -1,4 +1,4 @@
-import axios, { AxiosHeaders, create, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosHeaders, create, type InternalAxiosRequestConfig } from "axios";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
@@ -112,19 +112,60 @@ api.interceptors.request.use(
   }
 );
 
-let isRefreshing = false;
-let failedQueue: any[] = [];
+let refreshPromise: Promise<string> | null = null;
 
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
+export function isAuthFailureError(err: any): boolean {
+  if (err?.isAuthFailure === true) return true;
+  const status = err?.response?.status;
+  return status === 400 || status === 401 || status === 403;
+}
+
+/**
+ * Single-flight token refresh shared across Axios 401 interceptors, Socket.IO reconnects,
+ * and AuthContext session checks. Persists both rotated tokens before resolving.
+ */
+export async function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    const refreshToken = await SecureStore.getItemAsync("refresh_token");
+    if (!refreshToken) {
+      throw Object.assign(new Error("Missing refresh token"), { isAuthFailure: true });
     }
+
+    const res = await axios.post(`${api.defaults.baseURL}/auth/refresh/`, {
+      refresh_token: refreshToken,
+      platform: Platform.OS,
+    });
+
+    const access = res.data?.access;
+    const refresh = res.data?.refresh;
+    if (typeof access !== "string" || !access) {
+      throw Object.assign(new Error("Invalid refresh response"), { isAuthFailure: true });
+    }
+
+    // Persist rotated refresh token first so a storage failure never exposes a new access token with a stale refresh token
+    if (typeof refresh === "string" && refresh) {
+      await SecureStore.setItemAsync("refresh_token", refresh);
+    }
+    await SecureStore.setItemAsync("token", access);
+
+    setAuthToken(access);
+    if (tokenChangeCallback) {
+      try {
+        tokenChangeCallback(access);
+      } catch {}
+    }
+
+    return access;
+  })().finally(() => {
+    refreshPromise = null;
   });
-  failedQueue = [];
-};
+
+  return refreshPromise;
+}
 
 // Response Interceptor: Catch tunnel 502 / network failures, catch 401 errors, refresh token, and retry requests
 api.interceptors.response.use(
@@ -154,72 +195,30 @@ api.interceptors.response.use(
       }
     }
 
-    if (error.response && error.response.status === 401 && !originalRequest._retry) {
-      if (originalRequest.url?.includes("/attendance/kiosk/")) {
+    if (error.response && error.response.status === 401 && !originalRequest?._retry) {
+      if (originalRequest.url?.includes("/attendance/kiosk/") || originalRequest.url?.includes("/auth/login/")) {
         return Promise.reject(error);
       }
-      if (originalRequest.url.includes("/auth/refresh/") || originalRequest.url.includes("/auth/login/")) {
+      if (originalRequest.url?.includes("/auth/refresh/")) {
         if (logoutCallback) {
           logoutCallback();
         }
         return Promise.reject(error);
       }
 
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = "Bearer " + token;
-            }
-            originalRequest._retry = true;
-            return api(originalRequest);
-          })
-          .catch((err) => {
-            return Promise.reject(err);
-          });
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
 
       try {
-        const refreshToken = await SecureStore.getItemAsync("refresh_token");
-        if (!refreshToken) {
-          if (logoutCallback) logoutCallback();
-          return Promise.reject(error);
-        }
-
-        const res = await axios.post(`${api.defaults.baseURL}/auth/refresh/`, {
-          refresh_token: refreshToken,
-          platform: Platform.OS,
-        });
-
-        const { access, refresh } = res.data;
-        await SecureStore.setItemAsync("token", access);
-        if (refresh) {
-          await SecureStore.setItemAsync("refresh_token", refresh);
-        }
-
-        setAuthToken(access);
-        if (tokenChangeCallback) {
-          try {
-            tokenChangeCallback(access);
-          } catch {}
-        }
+        const access = await refreshAccessToken();
         if (originalRequest.headers) {
           originalRequest.headers.Authorization = "Bearer " + access;
         }
-
-        processQueue(null, access);
         return api(originalRequest);
       } catch (err) {
-        processQueue(err, null);
-        if (logoutCallback) logoutCallback();
+        if (isAuthFailureError(err) && logoutCallback) {
+          logoutCallback();
+        }
         return Promise.reject(err);
-      } finally {
-        isRefreshing = false;
       }
     }
 

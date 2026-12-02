@@ -175,7 +175,7 @@ export default function EmployeeDashboard() {
         <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
           <MetricCard
             title="Total Hours"
-            value={`${data.total_working_hours.toFixed(2)} hrs`}
+            value={`${Number(data.total_working_hours || 0).toFixed(2)} hrs`}
             icon={<Clock3 size={20} />}
             tone="cyan"
           />

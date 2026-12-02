@@ -52,10 +52,12 @@ export function createApp() {
   // Observability: Collect Prometheus HTTP latency & throughput metrics
   app.use(metricsService.httpMetricsMiddleware());
 
-  // 2. Strict Rate Limiter for Login Routes (stops brute-force without affecting office NAT)
+  // 2. Strict Rate Limiter for Login & Password-Reset Routes (stops brute-force & OTP bombing)
   const loginLimiter = createLoginLimiter();
   app.use("/api/v1/auth/login", loginLimiter);
   app.use("/api/auth/login", loginLimiter);
+  app.use("/api/v1/auth/forgot-password", loginLimiter);
+  app.use("/api/auth/forgot-password", loginLimiter);
 
   // 3. Tiered High-Throughput API Limiter
   app.use(createApiLimiter());
@@ -82,8 +84,13 @@ export function createApp() {
           }
           const isDomainMatch = allowedOrigins.some((allowed) => {
             try {
-              const allowedHost = new URL(allowed).hostname.replace(/^www\./, "");
-              const requestHost = new URL(normalizedOrigin).hostname.replace(/^www\./, "");
+              const allowedUrl = new URL(allowed);
+              const requestUrl = new URL(normalizedOrigin);
+              if (allowedUrl.protocol !== requestUrl.protocol || allowedUrl.port !== requestUrl.port) {
+                return false;
+              }
+              const allowedHost = allowedUrl.hostname.replace(/^www\./, "");
+              const requestHost = requestUrl.hostname.replace(/^www\./, "");
               return requestHost === allowedHost || requestHost.endsWith(`.${allowedHost}`);
             } catch {
               return false;

@@ -173,6 +173,7 @@ export default function Employees() {
 
   const formCardRef = useRef(null);
   const documentAbortRef = useRef(null);
+  const hasLoadedRef = useRef(false);
   const activeEditingIdRef = useRef(null);
 
   const showPopup = (text, type = "error", title = type === "error" ? "Action failed" : "Success") => {
@@ -188,7 +189,9 @@ export default function Employees() {
 
   const loadData = useCallback(async () => {
     try {
-      setLoading(true);
+      if (!hasLoadedRef.current) {
+        setLoading(true);
+      }
       const params = {
         page: currentPage,
         limit: rowsPerPage,
@@ -234,6 +237,7 @@ export default function Employees() {
       console.log(err);
       showPopup("Unable to load employee setup data");
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, [currentPage, rowsPerPage, debouncedSearch, roleFilter, teamFilter, statusFilter, querySiteId]);

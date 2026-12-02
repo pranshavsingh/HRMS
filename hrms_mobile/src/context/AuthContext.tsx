@@ -1,9 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
-import { AppState, AppStateStatus, Platform } from "react-native";
+import { AppState, AppStateStatus } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
-import axios from "axios";
-import api, { registerLogoutCallback, registerTokenChangeCallback, setAuthToken } from "../services/api";
+import api, {
+  isAuthFailureError,
+  refreshAccessToken,
+  registerLogoutCallback,
+  registerTokenChangeCallback,
+  setAuthToken,
+} from "../services/api";
 import { isJwtExpired } from "../utils/jwt";
 
 export interface User {
@@ -93,32 +98,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (isJwtExpired(storedToken)) {
             if (storedRefreshToken) {
               try {
-                const res = await axios.post(`${api.defaults.baseURL}/auth/refresh/`, {
-                  refresh_token: storedRefreshToken,
-                  platform: Platform.OS,
-                });
-                const { access, refresh } = res.data;
-                if (access) {
-                  await SecureStore.setItemAsync("token", access);
-                  if (refresh) await SecureStore.setItemAsync("refresh_token", refresh);
-                  setAuthToken(access);
-                  setToken(access);
-                  const parsedUser = JSON.parse(storedUser);
-                  setUser(parsedUser);
-                  syncDefaultTabForUser(parsedUser);
-                  setIsAuthenticated(true);
-                  return;
-                }
+                const access = await refreshAccessToken();
+                setToken(access);
+                const parsedUser = JSON.parse(storedUser);
+                setUser(parsedUser);
+                syncDefaultTabForUser(parsedUser);
+                setIsAuthenticated(true);
+                return;
               } catch (refreshErr) {
                 console.warn("[Auth] Stored session expired and refresh failed:", refreshErr);
-                await SecureStore.deleteItemAsync("token");
-                await SecureStore.deleteItemAsync("refresh_token");
-                await AsyncStorage.removeItem("user");
-                setAuthToken(null);
-                setToken(null);
-                setUser(null);
-                setIsAuthenticated(false);
-                return;
+                if (isAuthFailureError(refreshErr)) {
+                  await SecureStore.deleteItemAsync("token");
+                  await SecureStore.deleteItemAsync("refresh_token");
+                  await AsyncStorage.removeItem("user");
+                  setAuthToken(null);
+                  setToken(null);
+                  setUser(null);
+                  setIsAuthenticated(false);
+                  return;
+                }
               }
             } else {
               await SecureStore.deleteItemAsync("token");
@@ -165,22 +163,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           const storedToken = await SecureStore.getItemAsync("token");
           if (storedToken) {
             if (isJwtExpired(storedToken)) {
-              const storedRefreshToken = await SecureStore.getItemAsync("refresh_token");
-              if (storedRefreshToken) {
-                try {
-                  const res = await axios.post(`${api.defaults.baseURL}/auth/refresh/`, {
-                    refresh_token: storedRefreshToken,
-                    platform: Platform.OS,
-                  });
-                  const { access, refresh } = res.data;
-                  if (access) {
-                    await SecureStore.setItemAsync("token", access);
-                    if (refresh) await SecureStore.setItemAsync("refresh_token", refresh);
-                    setAuthToken(access);
-                    setToken(access);
-                    return;
-                  }
-                } catch { }
+              try {
+                const access = await refreshAccessToken();
+                setToken(access);
+                return;
+              } catch (refreshErr) {
+                if (isAuthFailureError(refreshErr)) {
+                  await logout();
+                  return;
+                }
               }
             }
             setAuthToken(storedToken);
@@ -196,7 +187,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, logout]);
 
   const login = async (username: string, password: string): Promise<{ success: boolean; error?: string }> => {
     try {

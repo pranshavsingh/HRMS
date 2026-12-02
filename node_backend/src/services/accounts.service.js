@@ -16,6 +16,7 @@ import { fullName, makeNodePassword, verifyDjangoPassword, hashPassword, verifyP
 import { sendOtpEmail } from "../utils/mailer.js";
 import { db } from "../db/index.js";
 import logger from "../utils/logger.js";
+import { getCompanyLocalDateString } from "./attendance.service.js";
 import {
   parsePagination,
   formatPaginationResponse,
@@ -459,14 +460,15 @@ export const accountsService = {
   },
 
   async verifyPasswordResetOtp(email, otp) {
-    const row = await accountsRepository.findOtpByEmail(email);
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const row = await accountsRepository.findOtpByEmail(normalizedEmail);
     if (!row) {
       throw new AppError("Invalid or expired OTP", 400);
     }
 
     const now = new Date();
     if (new Date(row.expires_at) < now) {
-      await accountsRepository.deleteOtpByEmail(email);
+      await accountsRepository.deleteOtpByEmail(normalizedEmail);
       throw new AppError("OTP expired. Request a new one.", 400);
     }
 
@@ -476,11 +478,11 @@ export const accountsService = {
 
     const resetToken = crypto.randomBytes(32).toString("hex");
     const resetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
-    const expectedOtpHash = hashOtp(email, otp);
+    const expectedOtpHash = hashOtp(normalizedEmail, otp);
 
-    const verified = await accountsRepository.atomicVerifyOtp(email, expectedOtpHash, resetTokenHash);
+    const verified = await accountsRepository.atomicVerifyOtp(normalizedEmail, expectedOtpHash, resetTokenHash);
     if (!verified) {
-      await accountsRepository.incrementOtpAttempts(email);
+      await accountsRepository.incrementOtpAttempts(normalizedEmail);
       throw new AppError("Invalid OTP, expired, or already verified", 400);
     }
 
@@ -1333,7 +1335,8 @@ export const accountsService = {
   },
 
   async registerDirectDocument(data, actor, tenantId = 1) {
-    const { user, title, public_id } = data;
+    const { title, public_id } = data;
+    const user = data.user || actor.id;
 
     if (String(actor.id) !== String(user) && !["admin", "hr", "superadmin"].includes(actor.role)) {
       throw new AppError("You do not have permission to manage documents for this employee", 403);

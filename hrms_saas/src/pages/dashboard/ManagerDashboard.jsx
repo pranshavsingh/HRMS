@@ -26,9 +26,9 @@ const emptyDashboard = {
   },
 };
 
-export default function ManagerDashboard() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function ManagerDashboard({ initialData = null } = {}) {
+  const [data, setData] = useState(initialData);
+  const [loading, setLoading] = useState(initialData === null);
   const [warning, setWarning] = useState("");
 
   const loadDashboard = async (showLoader = false) => {
@@ -89,6 +89,9 @@ export default function ManagerDashboard() {
   }
 
   const own = data?.own_summary || emptyDashboard.own_summary;
+  const timelineItems = Array.isArray(timelinePagination?.pageItems)
+    ? timelinePagination.pageItems
+    : [];
 
   return (
     <Layout>
@@ -199,14 +202,14 @@ export default function ManagerDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {own.daily_work.length === 0 ? (
+                {timelineItems.length === 0 ? (
                   <tr>
                     <td colSpan="4" className="px-6 py-8 text-center text-slate-500">
                       No attendance records available yet.
                     </td>
                   </tr>
                 ) : (
-                  timelinePagination.paginatedItems.map((item, index) => (
+                  timelineItems.map((item, index) => (
                     <tr
                       key={`${item.date}-${index}`}
                       className="border-t border-slate-100 transition hover:bg-slate-50/80"

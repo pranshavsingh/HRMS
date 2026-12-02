@@ -1,14 +1,37 @@
 import attendanceService from "../services/attendance.service.js";
+import cloudinaryService from "../services/cloudinary.service.js";
+import { config } from "../config/env.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { resolveTenantId } from "../utils/tenant.js";
 import { AppError } from "../middleware/errorHandler.js";
+
+async function resolveVerifiedDirectPhoto(photoPublicId, photoUrl) {
+  if (photoPublicId) {
+    const cleanId = String(photoPublicId).trim();
+    if (!cleanId.startsWith("attendance/") || cleanId.includes("..")) {
+      throw new AppError("Invalid attendance photo_public_id", 400);
+    }
+    if (config.cloudinaryCloudName && config.cloudinaryApiKey && config.cloudinaryApiSecret && process.env.NODE_ENV !== "test") {
+      await cloudinaryService.verifyMetadata(cleanId, "attendance/", false);
+    }
+    return `cloudinary://${cleanId}`;
+  }
+  if (photoUrl) {
+    const cleanUrl = String(photoUrl).trim();
+    if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\//i.test(cleanUrl)) {
+      throw new AppError("Invalid attendance photo_url: HTTPS URL required", 400);
+    }
+    return cleanUrl;
+  }
+  return null;
+}
 
 /**
  * Log punch-in event.
  */
 export const punchIn = asyncHandler(async (req, res) => {
   const { latitude, longitude, photo_public_id, photo_url, accuracy, location_timestamp, location_provider } = req.body;
-  const directPath = photo_public_id ? `cloudinary://${photo_public_id}` : (photo_url || null);
+  const directPath = await resolveVerifiedDirectPhoto(photo_public_id, photo_url);
   const result = await attendanceService.punchIn(req.user.id, latitude, longitude, req.file, req.user, directPath, accuracy, {
     locationTimestamp: location_timestamp,
     locationProvider: location_provider,
@@ -21,7 +44,7 @@ export const punchIn = asyncHandler(async (req, res) => {
  */
 export const punchOut = asyncHandler(async (req, res) => {
   const { latitude, longitude, photo_public_id, photo_url, accuracy, location_timestamp, location_provider } = req.body;
-  const directPath = photo_public_id ? `cloudinary://${photo_public_id}` : (photo_url || null);
+  const directPath = await resolveVerifiedDirectPhoto(photo_public_id, photo_url);
   const result = await attendanceService.punchOut(req.user.id, latitude, longitude, req.file, req.user, directPath, accuracy, {
     locationTimestamp: location_timestamp,
     locationProvider: location_provider,

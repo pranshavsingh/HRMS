@@ -1,6 +1,5 @@
 import React, { useState, useCallback } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   StyleSheet,
@@ -279,14 +278,6 @@ export default function ApprovalsScreen() {
       </View>
     );
   };
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2457D6" />
-      </View>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["left", "right"]}>

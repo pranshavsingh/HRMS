@@ -183,7 +183,11 @@ export default function TeamAttendanceScreen() {
         if (Array.isArray(data.departments)) {
           setDepartments(data.departments);
         }
-        setRecords((prev) => (append ? [...prev, ...nextRows] : nextRows));
+        setRecords((prev) => {
+          if (!append) return nextRows;
+          const seen = new Set(prev.map((r) => r.employee_id));
+          return [...prev, ...nextRows.filter((r) => !seen.has(r.employee_id))];
+        });
         setPage(targetPage);
         setHasNextPage(Boolean(data.pagination?.has_next_page));
       } catch (err: any) {

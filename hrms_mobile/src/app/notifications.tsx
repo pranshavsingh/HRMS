@@ -96,33 +96,42 @@ export default function NotificationsScreen() {
   };
 
   const handleToggleMobilePush = async (nextValue: boolean) => {
-    if (nextValue) {
-      const granted = await requestMobilePushPermission();
-      if (!granted) {
-        Alert.alert(
-          "Permission Required",
-          "Notification permission is blocked or not granted. Please enable notifications for HRMS in device settings."
-        );
+    try {
+      if (nextValue) {
+        const granted = await requestMobilePushPermission();
+        if (!granted) {
+          Alert.alert(
+            "Permission Required",
+            "Notification permission is blocked or not granted. Please enable notifications for HRMS in device settings."
+          );
+          return;
+        }
+      } else {
+        await unregisterMobilePush();
+        await fetchDevices();
       }
-    } else {
-      await unregisterMobilePush();
-      await fetchDevices();
+      await updatePreferences({
+        mobile_push_enabled: nextValue,
+      });
+    } catch (err: any) {
+      Alert.alert("Notification Error", err?.response?.data?.error || "Failed to update push notification preference.");
     }
-    await updatePreferences({
-      mobile_push_enabled: nextValue,
-    });
   };
 
   const handleToggleCategory = async (category: string, nextValue: boolean) => {
-    const current = Array.isArray(preferences?.disabled_categories) ? preferences.disabled_categories : [];
-    const nextDisabled = nextValue
-      ? current.filter((c) => c !== category)
-      : Array.from(new Set([...current, category]));
-    await updatePreferences({
-      web_push_enabled: preferences?.web_push_enabled ?? true,
-      mobile_push_enabled: preferences?.mobile_push_enabled ?? true,
-      disabled_categories: nextDisabled,
-    });
+    try {
+      const current = Array.isArray(preferences?.disabled_categories) ? preferences.disabled_categories : [];
+      const nextDisabled = nextValue
+        ? current.filter((c) => c !== category)
+        : Array.from(new Set([...current, category]));
+      await updatePreferences({
+        web_push_enabled: preferences?.web_push_enabled ?? true,
+        mobile_push_enabled: preferences?.mobile_push_enabled ?? true,
+        disabled_categories: nextDisabled,
+      });
+    } catch (err: any) {
+      Alert.alert("Preference Error", err?.response?.data?.error || "Failed to update notification category.");
+    }
   };
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);

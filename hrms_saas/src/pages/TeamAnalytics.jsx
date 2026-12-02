@@ -143,10 +143,21 @@ export default function TeamAnalytics() {
   const [pageCount, setPageCount] = useState(1);
   const requestSeqRef = useRef(0);
 
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const hasLoadedRef = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   // TA-AN09: Include site_id, search, statusFilter, focusFilter in query parameters
   const fetchAnalytics = useCallback(async (selectedDays, showLoader = true, targetPage = page, targetLimit = pageSize) => {
     const seq = ++requestSeqRef.current;
-    if (showLoader) {
+    if (showLoader && !hasLoadedRef.current) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -157,7 +168,7 @@ export default function TeamAnalytics() {
         days: selectedDays,
         page: targetPage,
         limit: targetLimit,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         statusFilter: statusFilter !== "all" ? statusFilter : undefined,
         focusFilter: focusFilter !== "all" ? focusFilter : undefined,
       };
@@ -189,16 +200,12 @@ export default function TeamAnalytics() {
       setAnalytics(emptyAnalytics);
     } finally {
       if (seq === requestSeqRef.current) {
+        hasLoadedRef.current = true;
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [showPopup, page, pageSize, search, statusFilter, focusFilter]);
-
-  // Reset to page 1 when filters, period, or site change
-  useEffect(() => {
-    setPage(1);
-  }, [days, querySiteId, search, statusFilter, focusFilter]);
+  }, [showPopup, page, pageSize, debouncedSearch, statusFilter, focusFilter]);
 
   useEffect(() => {
     fetchAnalytics(days, true, page, pageSize);

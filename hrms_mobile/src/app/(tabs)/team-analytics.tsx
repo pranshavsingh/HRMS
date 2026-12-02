@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import {
   Modal,
   StyleSheet,
@@ -42,7 +42,14 @@ interface AnalyticsMember {
 export default function TeamAnalyticsScreen() {
   const [days, setDays] = useState("30");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [totalMembers, setTotalMembers] = useState<number | null>(null);
   const [focusFilter, setFocusFilter] = useState<"all" | "attention" | "ontrack">("all");
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
   const [summary, setSummary] = useState<any>(null);
   const [insights, setInsights] = useState<any>(null);
@@ -63,16 +70,17 @@ export default function TeamAnalyticsScreen() {
     params: useMemo(
       () => ({
         days,
-        search: searchQuery.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         focusFilter: focusFilter !== "all" ? focusFilter : undefined,
       }),
-      [days, searchQuery, focusFilter]
+      [days, debouncedSearch, focusFilter]
     ),
     itemsKey: "members",
     limit: 20,
     getItemKey: (m) => m.user_id,
     onData: (payload: any) => {
       const raw = payload?.raw || payload;
+      if (raw?.pagination?.total != null) setTotalMembers(Number(raw.pagination.total));
       if (raw?.summary) setSummary(raw.summary);
       if (raw?.insights) setInsights(raw.insights);
     },
@@ -226,7 +234,7 @@ export default function TeamAnalyticsScreen() {
             onPress={() => setFocusFilter("all")}
           >
             <Text style={[styles.tabText, focusFilter === "all" && styles.tabTextActive]}>
-              All Staff ({members.length})
+              All Staff ({totalMembers ?? members.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -331,7 +339,7 @@ export default function TeamAnalyticsScreen() {
                   <View style={styles.modalStatTile}>
                     <Text style={styles.modalStatLabel}>Daily Average</Text>
                     <Text style={styles.modalStatValue}>
-                      {Number(selectedMember.average_work_hours || 0).toFixed(1)}h
+                      {Number(selectedMember.average_hours ?? selectedMember.average_work_hours ?? 0).toFixed(1)}h
                     </Text>
                   </View>
                   <View style={styles.modalStatTile}>

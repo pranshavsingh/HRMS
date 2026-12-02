@@ -70,6 +70,7 @@ export default function Notifications() {
 
   const [records, setRecords] = useState([]);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [category, setCategory] = useState("ALL");
@@ -84,7 +85,7 @@ export default function Notifications() {
       const res = await API.get("/notifications", {
         params: {
           page,
-          limit: 15,
+          limit: pageSize,
           ...(category !== "ALL" ? { category } : {}),
           ...(unreadOnly ? { unreadOnly: true } : {}),
         },
@@ -99,7 +100,7 @@ export default function Notifications() {
     } finally {
       setLoading(false);
     }
-  }, [page, category, unreadOnly]);
+  }, [page, pageSize, category, unreadOnly]);
 
   useEffect(() => {
     void loadNotifications();
@@ -422,10 +423,16 @@ export default function Notifications() {
         )}
 
         <Pagination
-          currentPage={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          onPageChange={setPage}
+          page={page}
+          setPage={setPage}
+          pageSize={pageSize}
+          changePageSize={(size) => {
+            setPageSize(Number(size));
+            setPage(1);
+          }}
+          total={totalItems}
+          pageCount={totalPages}
+          itemLabel="notifications"
         />
       </div>
     </Layout>

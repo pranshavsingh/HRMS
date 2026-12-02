@@ -124,6 +124,15 @@ async function validatePhotoBuffer(file) {
   return { valid: true };
 }
 
+export async function validateOptionalPhoto(req, _res, next) {
+  if (!req.file) return next();
+  const check = await validatePhotoBuffer(req.file);
+  if (!check.valid) {
+    return next(new AppError(check.error, 400));
+  }
+  return next();
+}
+
 // 1. Authentication
 export const loginSchema = z.object({
   body: z.object({

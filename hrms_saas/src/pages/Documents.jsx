@@ -150,10 +150,10 @@ export default function Documents() {
       : "--";
 
     return {
-      total: documents.length,
+      total: totalDocs,
       latestUpload,
     };
-  }, [documents]);
+  }, [documents, totalDocs]);
 
   if (loading) {
     return (

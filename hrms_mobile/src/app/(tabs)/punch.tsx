@@ -832,9 +832,16 @@ export default function PunchScreen() {
       console.error("Punch request failed", err);
       const errMsg = err.response?.data?.error || err.message || "Failed to submit attendance.";
       Alert.alert("Punch Rejected", errMsg);
-      setValidationStatus("error");
-      setValidationMsg("Punch Rejected: " + (err.response?.data?.error || "Server error"));
-      webViewRef.current?.postMessage(JSON.stringify({ type: "START_CAMERA" }));
+      if (/already punched in|punch in first/i.test(errMsg)) {
+        setCameraOn(false);
+        setPunchType(null);
+        setCurrentCoords(null);
+        void fetchStatus();
+      } else {
+        setValidationStatus("error");
+        setValidationMsg("Punch Rejected: " + (err.response?.data?.error || "Server error"));
+        webViewRef.current?.postMessage(JSON.stringify({ type: "START_CAMERA" }));
+      }
     } finally {
       // Clean up temporary selfie cache file to prevent cache storage leak
       if (tempUri) {
