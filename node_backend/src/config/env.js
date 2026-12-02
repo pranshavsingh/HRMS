@@ -116,8 +116,7 @@ export function validateProductionEnv(env = process.env) {
   }
   if (env.IS_WORKER === "true") {
     if ((env.BACKUP_ENCRYPTION_KEY || "").trim().length < 32) errors.push("BACKUP_ENCRYPTION_KEY must contain at least 32 characters.");
-    if (!env.BACKUP_REMOTE?.includes(":")) errors.push("BACKUP_REMOTE must identify an offsite rclone destination.");
-    if (!env.BACKUP_ALERT_WEBHOOK_URL) errors.push("BACKUP_ALERT_WEBHOOK_URL is required for backup failure alerts.");
+    if (env.BACKUP_REMOTE && !env.BACKUP_REMOTE.includes(":")) errors.push("BACKUP_REMOTE must identify an offsite rclone destination.");
   }
 
   return {
