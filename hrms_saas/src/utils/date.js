@@ -89,6 +89,21 @@ export function getCompanyLocalDate(dateInput = new Date()) {
   return y && m && d ? `${y}-${m}-${d}` : "";
 }
 
+export function getCompanyWeekRange(dateInput) {
+  const monday = parseDateSafe(getCompanyLocalDate(dateInput));
+  if (!monday) return { startDate: "", endDate: "" };
+
+  const daysSinceMonday = (monday.getUTCDay() + 6) % 7;
+  monday.setUTCDate(monday.getUTCDate() - daysSinceMonday);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(sunday.getUTCDate() + 6);
+  return { startDate: getCompanyLocalDate(monday), endDate: getCompanyLocalDate(sunday) };
+}
+
+export function companyDateTimeInputToIso(value) {
+  return new Date(`${value}+05:30`).toISOString();
+}
+
 /**
  * Alias for HTML <input type="date"> values (YYYY-MM-DD in Asia/Kolkata).
  */

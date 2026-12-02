@@ -15,7 +15,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../services/api";
 import { useRealtime } from "../context/RealtimeContext";
-import { formatCompanyDate, formatMonthYear } from "../utils/date";
+import { formatCompanyDate, formatMonthYear, getTodayDateString } from "../utils/date";
 
 interface RegisterDay {
   date: string;
@@ -73,9 +73,8 @@ export default function TeamEmployeeRegisterScreen() {
   const params = useLocalSearchParams<{ employeeId?: string; month?: string }>();
   const employeeId = Number(params.employeeId || 0);
 
-  const now = new Date();
-  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [selectedMonth, setSelectedMonth] = useState(params.month || currentMonthStr);
+  const currentMonthStr = getTodayDateString().slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState(params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : currentMonthStr);
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -85,7 +84,12 @@ export default function TeamEmployeeRegisterScreen() {
 
   const fetchRegister = useCallback(
     async (showLoader = true) => {
-      if (!employeeId) return;
+      if (!Number.isSafeInteger(employeeId) || employeeId < 1) {
+        setErrorMsg("This link is missing a valid employee.");
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
       if (showLoader) setLoading(true);
       setErrorMsg("");
       try {
@@ -281,8 +285,10 @@ export default function TeamEmployeeRegisterScreen() {
               <View style={styles.errorBanner}>
                 <AlertCircle size={16} color="#DC2626" />
                 <Text style={styles.errorText}>{errorMsg}</Text>
-                <TouchableOpacity onPress={() => void fetchRegister(true)} style={styles.retryBtn}>
-                  <Text style={styles.retryText}>Retry</Text>
+                <TouchableOpacity onPress={() => Number.isSafeInteger(employeeId) && employeeId > 0
+                  ? void fetchRegister(true)
+                  : router.replace("/(tabs)/team-attendance")} style={styles.retryBtn}>
+                  <Text style={styles.retryText}>{Number.isSafeInteger(employeeId) && employeeId > 0 ? "Retry" : "Back to Team Attendance"}</Text>
                 </TouchableOpacity>
               </View>
             )}

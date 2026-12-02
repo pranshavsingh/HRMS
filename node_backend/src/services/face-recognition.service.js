@@ -7,22 +7,20 @@ import auditService from "./audit.service.js";
 import attendanceRepository from "../repositories/attendance.repository.js";
 import { attendanceService, getCompanyLocalDateString } from "./attendance.service.js";
 import siteService from "./site.service.js";
-import logger from "../utils/logger.js";
+
 
 const DESCRIPTOR_LENGTH = 128;
-let warnedFaceKeyFallback = false;
+
 
 function deriveEncryptionKey() {
-  if (!config.faceEncryptionKey && process.env.NODE_ENV === "production" && !warnedFaceKeyFallback) {
-    warnedFaceKeyFallback = true;
-    logger.warn("[Security] FACE_DESCRIPTOR_ENCRYPTION_KEY is not set; falling back to JWT_SECRET.");
+  if (!config.faceEncryptionKey && process.env.NODE_ENV === "production") {
+    throw new Error("FACE_DESCRIPTOR_ENCRYPTION_KEY is required.");
   }
   const secret = config.faceEncryptionKey || config.jwtSecret;
   return crypto.createHash("sha256").update(String(secret)).digest();
 }
 
-export function encryptDescriptor(descriptor) {
-  const key = deriveEncryptionKey();
+export function encryptDescriptor(descriptor, key = deriveEncryptionKey()) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const plaintext = JSON.stringify(descriptor);
@@ -35,8 +33,7 @@ export function encryptDescriptor(descriptor) {
   };
 }
 
-export function decryptDescriptor(encryptedBase64, ivBase64, authTagBase64) {
-  const key = deriveEncryptionKey();
+export function decryptDescriptor(encryptedBase64, ivBase64, authTagBase64, key = deriveEncryptionKey()) {
   const decipher = crypto.createDecipheriv(
     "aes-256-gcm",
     key,

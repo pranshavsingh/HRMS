@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useId } from "react";
 import { Search, ChevronDown, X, User } from "lucide-react";
 
 export default function SearchableEmployeeSelect({
@@ -12,6 +12,8 @@ export default function SearchableEmployeeSelect({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const panelId = useId();
+  const triggerRef = useRef(null);
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
 
@@ -60,12 +62,14 @@ export default function SearchableEmployeeSelect({
 
   const handleSelect = (emp) => {
     onChange(emp.id, emp);
+    triggerRef.current?.focus();
     setIsOpen(false);
     setSearchQuery("");
   };
 
   const handleClear = (e) => {
     e.stopPropagation();
+    triggerRef.current?.focus();
     onChange("", null);
   };
 
@@ -75,78 +79,98 @@ export default function SearchableEmployeeSelect({
   };
 
   return (
-    <div className="relative text-xs" ref={dropdownRef}>
+    <div
+      className="relative text-xs"
+      ref={dropdownRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (!isOpen || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }}
+    >
       {label && (
-        <label className="block text-gray-400 mb-1 font-medium">
+        <label htmlFor={panelId + "-trigger"} className="block text-gray-400 mb-1 font-medium">
           {label} {required && <span className="text-red-400">*</span>}
         </label>
       )}
 
       {/* Trigger Button / Display */}
-      <div
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-full bg-gray-800 text-white p-2.5 rounded-lg border cursor-pointer flex items-center justify-between transition-colors ${
-          isOpen
-            ? "border-blue-500 ring-1 ring-blue-500/50"
-            : error
-              ? "border-red-500"
-              : "border-gray-700 hover:border-gray-600"
-        }`}
-      >
-        <div className="flex items-center gap-2 overflow-hidden flex-1 mr-2">
-          {selectedEmployee?.profile_picture ? (
-            <img src={selectedEmployee.profile_picture} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
-          ) : (
-            <div className="w-6 h-6 rounded-full bg-gray-700 flex items-center justify-center shrink-0 text-gray-300">
-              <User size={13} />
-            </div>
-          )}
-          {selectedEmployee ? (
-            <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold text-white truncate">
-                {getDisplayName(selectedEmployee)}
+      <div className="relative">
+        <button
+          type="button"
+          ref={triggerRef}
+          id={panelId + "-trigger"}
+          aria-label={`${label || placeholder}: ${selectedEmployee ? getDisplayName(selectedEmployee) : "No selection"}`}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? panelId : undefined}
+          onClick={() => setIsOpen(!isOpen)}
+          className={`w-full bg-gray-800 text-white p-2.5 rounded-lg border cursor-pointer flex items-center justify-between text-left transition-colors ${
+            isOpen
+              ? "border-blue-500 ring-1 ring-blue-500/50"
+              : error
+                ? "border-red-500"
+                : "border-gray-700 hover:border-gray-600"
+          }`}
+        >
+          <span className="flex items-center gap-2 overflow-hidden flex-1 mr-2">
+            {selectedEmployee?.profile_picture ? (
+              <img src={selectedEmployee.profile_picture} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+            ) : (
+              <span className="w-6 h-6 rounded-full bg-gray-700 flex items-center justify-center shrink-0 text-gray-300">
+                <User size={13} />
               </span>
-              <span className="text-gray-400 text-[11px] shrink-0 font-mono">
-                #{selectedEmployee.id}
-              </span>
-              {selectedEmployee.role && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] bg-gray-700/80 text-blue-300 capitalize shrink-0">
-                  {selectedEmployee.role}
+            )}
+            {selectedEmployee ? (
+              <span className="flex items-center gap-2 truncate">
+                <span className="font-semibold text-white truncate">
+                  {getDisplayName(selectedEmployee)}
                 </span>
-              )}
-            </div>
-          ) : (
-            <span className="text-gray-400 truncate">{placeholder}</span>
-          )}
-        </div>
+                <span className="text-gray-400 text-[11px] shrink-0 font-mono">
+                  #{selectedEmployee.id}
+                </span>
+                {selectedEmployee.role && (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-gray-700/80 text-blue-300 capitalize shrink-0">
+                    {selectedEmployee.role}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-gray-400 truncate">{placeholder}</span>
+            )}
+          </span>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {selectedEmployee && (
-            <button
-              type="button"
-              onClick={handleClear}
-              className="p-1 hover:bg-gray-700 rounded text-gray-400 hover:text-white transition-colors"
-              title="Clear selection"
-            >
-              <X size={14} />
-            </button>
-          )}
           <ChevronDown
             size={16}
-            className={`text-gray-400 transition-transform duration-200 ${isOpen ? "rotate-180 text-white" : ""}`}
+            className={`shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180 text-white" : "text-gray-400"} ${selectedEmployee ? "mr-7" : ""}`}
           />
-        </div>
+        </button>
+        {selectedEmployee && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:bg-gray-700 hover:text-white"
+            aria-label="Clear employee selection"
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 right-0 mt-1.5 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+        <div id={panelId} className="absolute left-0 right-0 mt-1.5 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
           {/* Search Input Box */}
           <div className="p-2 border-b border-gray-800 bg-gray-950/70">
             <div className="relative">
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 ref={searchInputRef}
+                aria-label="Search employees"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -157,7 +181,11 @@ export default function SearchableEmployeeSelect({
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear employee search"
+                  onClick={() => {
+                    setSearchQuery("");
+                    searchInputRef.current?.focus();
+                  }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
                 >
                   <X size={12} />
@@ -177,29 +205,31 @@ export default function SearchableEmployeeSelect({
                 const isSelected = String(emp.id) === String(value);
                 const displayName = getDisplayName(emp);
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={emp.id}
+                    aria-pressed={isSelected}
                     onClick={() => handleSelect(emp)}
-                    className={`p-2.5 flex items-center justify-between cursor-pointer transition-colors ${
+                    className={`w-full p-2.5 flex items-center justify-between text-left cursor-pointer focus-visible:outline focus-visible:-outline-offset-2 transition-colors ${
                       isSelected
                         ? "bg-blue-600/20 text-blue-200"
                         : "hover:bg-gray-800/70 text-gray-200"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex items-center gap-2.5 min-w-0">
                       {emp.profile_picture ? (
                         <img src={emp.profile_picture} alt="" className="w-7 h-7 rounded-full object-cover shrink-0 border border-gray-700" />
                       ) : (
-                        <div
+                        <span
                           className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-bold text-xs ${
                             isSelected ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-300 border border-gray-700"
                           }`}
                         >
                           {(displayName[0] || "U").toUpperCase()}
-                        </div>
+                        </span>
                       )}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5">
                           <span className="font-semibold text-white truncate text-xs">
                             {displayName}
                           </span>
@@ -211,22 +241,22 @@ export default function SearchableEmployeeSelect({
                               {emp.role}
                             </span>
                           )}
-                        </div>
-                        <div className="text-[11px] text-gray-400 truncate flex items-center gap-1.5 mt-0.5">
+                        </span>
+                        <span className="text-[11px] text-gray-400 truncate flex items-center gap-1.5 mt-0.5">
                           {emp.email && <span>{emp.email}</span>}
                           {emp.email && (emp.team_name || emp.designation) && <span>•</span>}
                           {emp.team_name && <span>{emp.team_name}</span>}
                           {emp.designation && <span>({emp.designation})</span>}
-                        </div>
-                      </div>
-                    </div>
+                        </span>
+                      </span>
+                    </span>
 
                     {isSelected && (
                       <span className="text-blue-400 font-semibold text-xs shrink-0 ml-2">
                         ✓
                       </span>
                     )}
-                  </div>
+                  </button>
                 );
               })
             )}

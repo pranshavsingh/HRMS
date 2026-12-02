@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { formatShortDate } from "../utils/date";
+import { formatShortDate, getCompanyLocalDate, getCompanyWeekRange } from "../utils/date";
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -32,7 +32,6 @@ import { useRealtime } from "../context/RealtimeContext";
 import { usePopup } from "../context/PopupContext";
 import { useSite } from "../context/SiteContext";
 import { useAuth } from "../context/AuthContext";
-import { getCompanyLocalDate } from "../utils/date";
 import "./Roster.css";
 
 const dateOnly = (date) => {
@@ -194,17 +193,11 @@ export default function Roster() {
 
   // Calculate current view date range
   const dateRange = useMemo(() => {
+    if (viewMode === "weekly") return getCompanyWeekRange(currentDate);
+
     const start = new Date(currentDate);
     const end = new Date(currentDate);
-
-    if (viewMode === "daily") {
-      // 1 day
-    } else if (viewMode === "weekly") {
-      const day = start.getDay();
-      const diffToMonday = (day === 0 ? -6 : 1) - day;
-      start.setDate(start.getDate() + diffToMonday);
-      end.setDate(start.getDate() + 6);
-    } else if (viewMode === "monthly") {
+    if (viewMode === "monthly") {
       start.setDate(1);
       end.setDate(1);
       end.setMonth(end.getMonth() + 1);

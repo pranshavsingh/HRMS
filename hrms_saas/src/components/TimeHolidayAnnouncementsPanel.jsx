@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useRealtime } from "../context/RealtimeContext";
 import { timeHolidaysApi } from "../api/time-holidays.api";
-import { formatDateTime } from "../utils/date";
+import { companyDateTimeInputToIso, formatDateTime } from "../utils/date";
 
 const STATUS_STYLES = {
   published: { bg: "#ecfdf3", color: "#027a48", border: "#abefc6", label: "Published" },
@@ -123,7 +123,7 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
       scope_type: item.scope_type || "all_sites",
       site_ids: item.site_ids || [],
       status: item.status || "draft",
-      scheduled_publish_at: item.scheduled_publish_at ? new Date(item.scheduled_publish_at).toISOString().slice(0, 16) : "",
+      scheduled_publish_at: "",
     });
     setModalOpen(true);
   };
@@ -158,7 +158,7 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
       if (!editing) {
         payload.status = form.status;
         if (form.status === "scheduled" && form.scheduled_publish_at) {
-          payload.scheduled_publish_at = new Date(form.scheduled_publish_at).toISOString();
+          payload.scheduled_publish_at = companyDateTimeInputToIso(form.scheduled_publish_at);
         }
         await timeHolidaysApi.create(payload);
       } else {
@@ -361,6 +361,9 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
                       : item.scope_type}
                   </span>
                   <span><strong>Created by:</strong> {item.created_by_name || `#${item.created_by}`} ({formatDateTime(item.created_at)})</span>
+                  {item.status === "scheduled" && item.scheduled_publish_at && (
+                    <span><strong>Scheduled for:</strong> {formatDateTime(item.scheduled_publish_at)} IST</span>
+                  )}
                   {item.published_at && <span><strong>Published by:</strong> {item.published_by_name || "System"} ({formatDateTime(item.published_at)})</span>}
                   {item.cancelled_at && (
                     <span style={{ color: "#b42318" }}>
@@ -484,9 +487,13 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
 
               {!editing && form.status === "scheduled" && (
                 <label>
-                  Scheduled publish time (optional)
+                  Scheduled publish time in IST (optional)
                   <input type="datetime-local" value={form.scheduled_publish_at} onChange={(e) => setForm({ ...form, scheduled_publish_at: e.target.value })} />
                 </label>
+              )}
+
+              {editing?.status === "scheduled" && editing.scheduled_publish_at && (
+                <p>Scheduled publish time in IST: {formatDateTime(editing.scheduled_publish_at)}</p>
               )}
 
               {formError && <div className="holiday-alert" role="alert"><AlertCircle size={17} />{formError}</div>}

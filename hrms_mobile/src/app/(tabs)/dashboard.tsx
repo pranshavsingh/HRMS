@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -42,52 +42,30 @@ export default function DashboardScreen() {
 
   const showSystemToggle = role !== "employee";
 
+  const [workspaceError, setWorkspaceError] = useState(false);
+  const dashboardRequest = useRef(0);
+
   const loadDashboardData = useCallback(async (showLoader = false) => {
     if (!user || !isAuthenticated) return;
+    const request = ++dashboardRequest.current;
     if (showLoader) setLoading(true);
-    setWarning("");
 
-    try {
-      // 1. Fetch Personal data for all roles (or fallback)
-      const personalRes = await api.get("/attendance/dashboard/");
-      setPersonalData(personalRes.data);
+    const [personal, manager, hr, admin] = await Promise.allSettled([
+      api.get("/attendance/dashboard/"),
+      role === "manager" ? api.get("/attendance/manager-dashboard/") : null,
+      ["hr", "admin", "superadmin"].includes(role) ? api.get("/attendance/hr-dashboard/") : null,
+      ["admin", "superadmin"].includes(role) ? api.get("/auth/admin-summary/") : null,
+    ]);
+    if (request !== dashboardRequest.current) return;
 
-
-
-      // 2. Fetch specific role-based data
-      if (role === "manager" || role === "superadmin") {
-        try {
-          const mgrRes = await api.get("/attendance/manager-dashboard/");
-          setManagerData(mgrRes.data);
-        } catch (e) {
-          console.error("Manager dashboard load error", e);
-        }
-      }
-
-      if (role === "hr" || role === "admin" || role === "superadmin") {
-        try {
-          const hrRes = await api.get("/attendance/hr-dashboard/");
-          setHrData(hrRes.data);
-        } catch (e) {
-          console.error("HR dashboard load error", e);
-        }
-      }
-
-      if (role === "admin" || role === "superadmin") {
-        try {
-          const adminRes = await api.get("/auth/admin-summary/");
-          setAdminSummary(adminRes.data);
-        } catch (e) {
-          console.error("Admin summary load error", e);
-        }
-      }
-    } catch (err: any) {
-      console.error("Dashboard general load error:", err);
-      setWarning("Unable to sync fresh dashboard metrics from server.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    if (personal.status === "fulfilled") setPersonalData(personal.value.data);
+    setWarning(personal.status === "rejected" ? "Unable to sync fresh personal dashboard metrics." : "");
+    setManagerData(manager.status === "fulfilled" ? manager.value?.data : null);
+    setHrData(hr.status === "fulfilled" ? hr.value?.data : null);
+    setAdminSummary(admin.status === "fulfilled" ? admin.value?.data : null);
+    setWorkspaceError([manager, hr, admin].some((result) => result.status === "rejected"));
+    setLoading(false);
+    setRefreshing(false);
   }, [role, user, isAuthenticated]);
 
   // Hook up SSE live events
@@ -215,17 +193,17 @@ export default function DashboardScreen() {
   const renderSystemHeader = () => {
     const isMgrRole = role === "manager";
     const totalStaff = isMgrRole
-      ? (managerData?.team_summary?.team_members ?? 0)
-      : (adminSummary?.staff ?? hrData?.people_summary?.total_people ?? 0);
+      ? (managerData?.team_summary?.team_members ?? "Unavailable")
+      : (adminSummary?.staff ?? hrData?.people_summary?.total_people ?? "Unavailable");
     const presentToday = isMgrRole
-      ? (managerData?.team_summary?.present_today ?? 0)
-      : (adminSummary?.present_today ?? hrData?.people_summary?.present_today ?? 0);
+      ? (managerData?.team_summary?.present_today ?? "Unavailable")
+      : (adminSummary?.present_today ?? hrData?.people_summary?.present_today ?? "Unavailable");
     const pendingLeave = isMgrRole
-      ? (managerData?.team_summary?.pending_leave_approvals ?? 0)
-      : (adminSummary?.pending_leave_requests ?? hrData?.people_summary?.pending_leave_requests ?? 0);
+      ? (managerData?.team_summary?.pending_leave_approvals ?? "Unavailable")
+      : (adminSummary?.pending_leave_requests ?? hrData?.people_summary?.pending_leave_requests ?? "Unavailable");
     const pendingPunch = isMgrRole
-      ? (managerData?.team_summary?.pending_attendance_approvals ?? 0)
-      : (adminSummary?.pending_attendance_approvals ?? hrData?.people_summary?.pending_attendance_approvals ?? 0);
+      ? (managerData?.team_summary?.pending_attendance_approvals ?? "Unavailable")
+      : (adminSummary?.pending_attendance_approvals ?? hrData?.people_summary?.pending_attendance_approvals ?? "Unavailable");
 
     return (
       <View style={[styles.heroSection, styles.workspaceHero]}>
@@ -237,6 +215,17 @@ export default function DashboardScreen() {
           Monitor organization size, attendance rosters, and action items.
         </Text>
 
+        {workspaceError && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={refreshing}
+            onPress={onRefresh}
+          >
+            <Text accessibilityLiveRegion="polite" style={styles.heroDesc}>
+              {refreshing ? "Retrying workspace metrics…" : "Some workspace metrics could not load. Tap to retry."}
+            </Text>
+          </TouchableOpacity>
+        )}
         <View style={styles.heroGrid}>
           <View style={styles.heroTile}>
             <Users size={18} color="#68d391" />
@@ -295,7 +284,9 @@ export default function DashboardScreen() {
         <Text style={styles.listSubtitle}>Updates across the department</Text>
 
         {recent.length === 0 ? (
-          <Text style={styles.emptyText}>No recent punch records logged today.</Text>
+          <Text style={styles.emptyText}>
+            {workspaceError ? "Recent attendance could not be verified." : "No recent punch records logged today."}
+          </Text>
         ) : (
           recent.map((item: any, idx: number) => (
             <View key={`${item.employee || item.username}-${idx}`} style={styles.timelineRow}>

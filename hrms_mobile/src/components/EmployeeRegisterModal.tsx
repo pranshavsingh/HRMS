@@ -142,14 +142,14 @@ export default function EmployeeRegisterModal({ employee, onClose }: EmployeeReg
                   Attendance Register • @{employee.username}
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close employee register" onPress={onClose} style={styles.closeBtn}>
                 <X size={20} color="#152238" />
               </TouchableOpacity>
             </View>
 
             {/* Month Switcher */}
             <View style={styles.monthBar}>
-              <TouchableOpacity style={styles.monthNavBtn} onPress={() => changeMonth(-1)}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous month" style={styles.monthNavBtn} onPress={() => changeMonth(-1)}>
                 <ChevronLeft size={18} color="#152238" />
               </TouchableOpacity>
               <View style={styles.monthCenter}>
@@ -157,6 +157,9 @@ export default function EmployeeRegisterModal({ employee, onClose }: EmployeeReg
                 <Text style={styles.monthText}>{monthLabel}</Text>
               </View>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Next month"
+                accessibilityState={{ disabled: selectedMonth >= currentMonthStr }}
                 style={[styles.monthNavBtn, selectedMonth >= currentMonthStr && styles.monthNavDisabled]}
                 onPress={() => changeMonth(1)}
                 disabled={selectedMonth >= currentMonthStr}

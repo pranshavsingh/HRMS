@@ -120,16 +120,17 @@ export function createApp() {
   };
   app.use(cors(corsOptions));
 
-  // 4. Request Logger (Morgan) - Skip internal healthcheck and metrics polling to keep logs clean
+  // Keep private preview tickets and internal polling out of access logs.
   app.use(
     morgan("combined", {
       skip: (req) => {
-        const url = req.url || "";
+        const url = req.originalUrl || req.url || "";
         return (
           url === "/health" ||
           url.startsWith("/health/") ||
           url === "/metrics" ||
-          url.startsWith("/metrics?")
+          url.startsWith("/metrics?") ||
+          /^\/api\/(?:v1\/)?auth\/documents\/preview\/\d+\/[^/]/.test(url)
         );
       },
     })
@@ -241,6 +242,7 @@ export function createApp() {
   app.get("/health/ready", async (_req, res) => {
     const checks = {
       status: "healthy",
+      revision: process.env.RELEASE_REVISION || "unknown",
       timestamp: new Date().toISOString(),
       uptime_seconds: Number(process.uptime().toFixed(1)),
       memory: {

@@ -222,8 +222,11 @@ export default function AttendanceApprovals() {
 
   useRealtime("attendance_update", () => fetchApprovals(false));
 
+  const [rejectError, setRejectError] = useState("");
+
   const handleAction = async (approvalId, nextStatus, comment = "") => {
     setSubmittingKey(`${approvalId}-${nextStatus}`);
+    if (nextStatus === "rejected") setRejectError("");
 
     try {
       const payload = { status: nextStatus };
@@ -236,13 +239,32 @@ export default function AttendanceApprovals() {
       await fetchApprovals(false);
     } catch (err) {
       console.error("Attendance approval action error:", err.response?.data || err.message);
-      showPopup(err.response?.data?.error || `Unable to ${nextStatus} this punch item`, "error");
+      const message = err.response?.data?.error || `Unable to ${nextStatus} this punch item`;
+      if (nextStatus === "rejected") setRejectError(message);
+      else showPopup(message, "error");
     } finally {
       setSubmittingKey("");
     }
   };
 
-  const openRejectModal = (item) => {
+  const rejectDialogRef = useRef(null);
+  const rejectTriggerRef = useRef(null);
+  const rejectionOpen = rejectModal.open && Boolean(rejectModal.item);
+
+  useEffect(() => {
+    if (!rejectionOpen) return;
+    const dialog = rejectDialogRef.current;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      const trigger = rejectTriggerRef.current;
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [rejectionOpen]);
+
+  const openRejectModal = (item, trigger) => {
+    rejectTriggerRef.current = trigger;
+    setRejectError("");
     setRejectModal({
       open: true,
       item,
@@ -536,7 +558,7 @@ export default function AttendanceApprovals() {
                                 {approveBusy ? "Approving..." : "Approve"}
                               </button>
                               <button
-                                onClick={() => openRejectModal(item)}
+                                onClick={(event) => openRejectModal(item, event.currentTarget)}
                                 disabled={Boolean(submittingKey)}
                                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-70"
                               >
@@ -620,23 +642,28 @@ export default function AttendanceApprovals() {
       )}
 
       {/* Rejection Confirmation Modal */}
-      {rejectModal.open && rejectModal.item && (
-        <div
-          onClick={() => {
+      {rejectionOpen && (
+        <dialog
+          ref={rejectDialogRef}
+          aria-labelledby="attendance-reject-title"
+          onCancel={(event) => {
+            event.preventDefault();
             if (!submittingKey) setRejectModal({ open: false, item: null, reason: "" });
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !submittingKey) {
+              setRejectModal({ open: false, item: null, reason: "" });
+            }
+          }}
+          className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-md w-full rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
-          >
+          <div className="p-6">
             <div className="flex items-start gap-4">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
                 <AlertCircle size={24} />
               </div>
               <div className="flex-1">
-                <h3 className="text-lg font-semibold text-slate-900">
+                <h3 id="attendance-reject-title" className="text-lg font-semibold text-slate-900">
                   Reject {rejectModal.item.review_label}
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">
@@ -650,10 +677,11 @@ export default function AttendanceApprovals() {
             </div>
 
             <div className="mt-4">
-              <label className="block text-xs font-medium text-slate-700">
+              <label htmlFor="attendance-reject-comment" className="block text-xs font-medium text-slate-700">
                 Reason / Comment (Optional)
               </label>
               <textarea
+                id="attendance-reject-comment"
                 value={rejectModal.reason}
                 onChange={(e) =>
                   setRejectModal((prev) => ({ ...prev, reason: e.target.value }))
@@ -665,6 +693,8 @@ export default function AttendanceApprovals() {
                 disabled={Boolean(submittingKey)}
               />
             </div>
+
+            {rejectError && <p role="alert" className="mt-3 text-sm text-rose-700">{rejectError}</p>}
 
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
@@ -692,7 +722,7 @@ export default function AttendanceApprovals() {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </Layout>
   );

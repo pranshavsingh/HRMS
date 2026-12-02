@@ -138,7 +138,7 @@ export async function refreshAccessToken(): Promise<string> {
     const res = await axios.post(`${api.defaults.baseURL}/auth/refresh/`, {
       refresh_token: refreshToken,
       platform: Platform.OS,
-    });
+    }, { timeout: api.defaults.timeout });
 
     const access = res.data?.access;
     const refresh = res.data?.refresh;

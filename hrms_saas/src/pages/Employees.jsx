@@ -1,3 +1,4 @@
+import { getCompanyLocalDate } from "../utils/date";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import {
   AlertCircle,
@@ -1708,7 +1709,7 @@ function ViewEmployeeModal({ employee, canEdit, onEdit, onClose }) {
   const roleBadgeStyle = getRoleBadgeStyle(employee.role);
   const canGrantConcession = ["hr", "admin", "superadmin"].includes(authRole);
   const [concessions, setConcessions] = useState([]);
-  const [concessionForm, setConcessionForm] = useState({ leave_type: "casual", additional_days: "", effective_date: new Date().toISOString().slice(0, 10), expiry_date: "", reason: "" });
+  const [concessionForm, setConcessionForm] = useState({ leave_type: "casual", additional_days: "", effective_date: getCompanyLocalDate(), expiry_date: "", reason: "" });
   const [concessionBusy, setConcessionBusy] = useState(false);
   const [concessionError, setConcessionError] = useState("");
 
@@ -1737,7 +1738,7 @@ function ViewEmployeeModal({ employee, canEdit, onEdit, onClose }) {
         reason: concessionForm.reason.trim(),
         idempotency_key: crypto.randomUUID(),
       });
-      setConcessionForm((current) => ({ ...current, additional_days: "", expiry_date: "", reason: "" }));
+      setConcessionForm((current) => ({ ...current, additional_days: "", effective_date: getCompanyLocalDate(), expiry_date: "", reason: "" }));
       await loadConcessions();
     } catch (error) {
       setConcessionError(error.response?.data?.error || "Unable to grant leave concession");

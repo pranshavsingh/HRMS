@@ -9,11 +9,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertCircle, Calendar, Clock } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import api from "../services/api";
-import { formatCompanyDate, formatTime } from "../utils/date";
+import { formatCompanyDate, formatTime, parseDateSafe } from "../utils/date";
 import LocationDisplay from "../components/LocationDisplay";
 
 function fmtTime(iso: string | null) {
@@ -23,9 +23,13 @@ function fmtTime(iso: string | null) {
 }
 
 export default function TeamDailyAttendanceScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ employeeId?: string; date?: string }>();
   const employeeId = Number(params.employeeId || 0);
   const dateStr = String(params.date || "");
+
+  const validLink = Number.isSafeInteger(employeeId) && employeeId > 0 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && Boolean(parseDateSafe(dateStr));
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -33,7 +37,12 @@ export default function TeamDailyAttendanceScreen() {
   const [detail, setDetail] = useState<any>(null);
 
   const fetchDetail = useCallback(async (showLoader = true) => {
-    if (!employeeId || !dateStr) return;
+    if (!validLink) {
+      setErrorMsg("This link is missing a valid employee or attendance date.");
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     if (showLoader) setLoading(true);
     setErrorMsg("");
     try {
@@ -45,7 +54,7 @@ export default function TeamDailyAttendanceScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [employeeId, dateStr]);
+  }, [employeeId, dateStr, validLink]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -67,8 +76,8 @@ export default function TeamDailyAttendanceScreen() {
       <View style={styles.center}>
         <AlertCircle size={32} color="#DC2626" />
         <Text style={styles.errorText}>{errorMsg || "Record unavailable"}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => void fetchDetail(true)}>
-          <Text style={styles.retryText}>Retry</Text>
+        <TouchableOpacity style={styles.retryBtn} onPress={() => validLink ? void fetchDetail(true) : router.replace("/(tabs)/team-attendance")}>
+          <Text style={styles.retryText}>{validLink ? "Retry" : "Back to Team Attendance"}</Text>
         </TouchableOpacity>
       </View>
     );

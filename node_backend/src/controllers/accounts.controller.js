@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import jwt from "jsonwebtoken";
 import { config } from "../config/env.js";
 import accountsService from "../services/accounts.service.js";
@@ -359,7 +361,77 @@ export const getDocumentDetailRedirect = asyncHandler(async (req, res) => {
     attachment: isDownload,
     download: isDownload,
   });
-  res.redirect(302, fileUrl);
+  if (!fileUrl.startsWith("/media/")) return res.redirect(302, fileUrl);
+  return sendLegacyDocument(res, fileUrl, isDownload);
+});
+
+async function resolveLegacyDocument(fileUrl) {
+  const relativePath = fileUrl.slice("/media/".length);
+  const extension = path.extname(relativePath).toLowerCase();
+  if (![".pdf", ".jpg", ".jpeg", ".png", ".webp"].includes(extension)) {
+    throw new AppError("Document format is unavailable", 404);
+  }
+
+  let file;
+  try {
+    const root = await fs.realpath(path.resolve(config.mediaRoot));
+    file = await fs.realpath(path.resolve(root, relativePath));
+    const relative = path.relative(root, file);
+    if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) || !(await fs.stat(file)).isFile()) {
+      throw new AppError("Document file is unavailable", 404);
+    }
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+      throw new AppError("Document file is unavailable", 404);
+    }
+    throw error;
+  }
+
+  return { file, relativePath, extension };
+}
+
+async function sendLegacyDocument(res, fileUrl, attachment = false) {
+  const { file, relativePath, extension } = await resolveLegacyDocument(fileUrl);
+  res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
+  if (attachment) res.attachment(path.basename(relativePath));
+  res.type(extension);
+  return res.sendFile(file, { cacheControl: false, dotfiles: "deny" });
+}
+
+const documentPreviewAudience = "legacy-document-preview";
+const documentPreviewKey = crypto.createHmac("sha256", config.jwtSecret).update(documentPreviewAudience).digest();
+const documentFileDigest = (file) => crypto.createHash("sha256").update(file).digest("hex");
+
+export const createDocumentPreview = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const tenantId = await resolveTenantId({ user: req.user, query: req.query, headers: req.headers });
+  const fileUrl = await accountsService.getDocumentDetail(id, req.user, req.ip, tenantId);
+  res.set("Cache-Control", "private, no-store");
+  if (!fileUrl.startsWith("/media/")) return res.json({ url: fileUrl });
+
+  await resolveLegacyDocument(fileUrl);
+  const ticket = jwt.sign({ file: documentFileDigest(fileUrl) }, documentPreviewKey, {
+    algorithm: "HS256", audience: documentPreviewAudience, subject: String(id), expiresIn: "60s",
+  });
+  return res.json({ url: `${req.baseUrl}/documents/preview/${id}/${ticket}` });
+});
+
+export const openDocumentPreview = asyncHandler(async (req, res) => {
+  const { id, ticket } = req.params;
+  let payload;
+  try {
+    payload = jwt.verify(ticket, documentPreviewKey, {
+      algorithms: ["HS256"], audience: documentPreviewAudience, subject: String(id),
+    });
+  } catch {
+    throw new AppError("Document preview link expired or is invalid", 403);
+  }
+  const doc = await accountsRepository.findDocumentById(id);
+  const fileUrl = doc?.file && `/media/${String(doc.file).replace(/\\/g, "/")}`;
+  if (!fileUrl || doc.file.startsWith("cloudinary://") || documentFileDigest(fileUrl) !== payload.file) {
+    throw new AppError("Document file is unavailable", 404);
+  }
+  return sendLegacyDocument(res, fileUrl);
 });
 
 /**
@@ -376,7 +448,8 @@ export const downloadDocument = asyncHandler(async (req, res) => {
     attachment: true,
     download: true,
   });
-  res.redirect(302, fileUrl);
+  if (!fileUrl.startsWith("/media/")) return res.redirect(302, fileUrl);
+  return sendLegacyDocument(res, fileUrl, true);
 });
 
 /**

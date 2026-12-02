@@ -78,14 +78,13 @@ export default function EmployeeDocumentsScreen() {
     setSelectedEmp(null);
   };
 
-  const handleOpenDocument = async (url: string) => {
+  const handleOpenDocument = async (id: number, url: string) => {
     if (!url) return;
     try {
       let fullUrl = url;
-      if (url.startsWith("/")) {
-        const base = api.defaults.baseURL || "";
-        const origin = base.replace(/\/api\/?$/, "");
-        fullUrl = `${origin}${url}`;
+      if (url.startsWith("/media/")) {
+        const { data } = await api.post(`/auth/documents/preview/${id}/`);
+        fullUrl = new URL(data.url, api.defaults.baseURL).href;
       }
       await WebBrowser.openBrowserAsync(fullUrl);
     } catch {
@@ -208,7 +207,7 @@ export default function EmployeeDocumentsScreen() {
               </View>
               <TouchableOpacity
                 style={styles.openBtn}
-                onPress={() => handleOpenDocument(item.file)}
+                onPress={() => handleOpenDocument(item.id, item.file)}
               >
                 <ExternalLink size={14} color="#2457D6" style={{ marginRight: 6 }} />
                 <Text style={styles.openBtnText}>Preview</Text>

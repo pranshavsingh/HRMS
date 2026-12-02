@@ -139,11 +139,13 @@ async function sendBackupAlert(payload) {
   const alertUrl = process.env.BACKUP_ALERT_WEBHOOK_URL;
   if (!alertUrl) return;
   try {
-    await fetch(alertUrl, {
+    const response = await fetch(alertUrl, {
+      signal: AbortSignal.timeout(10000),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!response.ok) throw new Error("Alert webhook returned HTTP " + response.status);
   } catch (err) {
     logger.warn("[Backup] Alert webhook delivery failed: %s", err.message);
   }
@@ -154,6 +156,7 @@ export async function runDatabaseBackup({
   retentionDays = Number(process.env.BACKUP_RETENTION_DAYS || 30),
   encryptionKey = process.env.BACKUP_ENCRYPTION_KEY || "",
   spawnFn = spawn,
+  remote = process.env.BACKUP_REMOTE || "",
   dbConfig = {
     host: config.mysqlHost,
     port: config.mysqlPort,
@@ -175,8 +178,11 @@ export async function runDatabaseBackup({
   const finalPath = keyBuf ? `${gzPath}.enc` : gzPath;
 
   if (process.env.NODE_ENV === "production" && !keyBuf) {
-    logger.warn("[Backup] BACKUP_ENCRYPTION_KEY is not set; backup will be gzipped without AES-256-GCM encryption.");
+    throw new Error("Production backups require BACKUP_ENCRYPTION_KEY.");
   }
+
+  if (process.env.NODE_ENV === "production" && !remote) throw new Error("Production backups require BACKUP_REMOTE.");
+  let verified = false;
 
   logger.info("[Backup] Starting full mysqldump backup to %s...", path.basename(finalPath));
 
@@ -232,6 +238,11 @@ export async function runDatabaseBackup({
       sha256.slice(0, 12)
     );
 
+    verified = true;
+    if (remote) {
+      if (!keyBuf) throw new Error("Offsite backups require encryption.");
+      await copyOffsiteBackup(finalPath, remote);
+    }
     await pruneOldBackups(backupDir, retentionDays);
     return {
       filePath: finalPath,
@@ -242,7 +253,7 @@ export async function runDatabaseBackup({
     };
   } catch (err) {
     await fs.promises.rm(gzPath, { force: true }).catch(() => {});
-    if (finalPath !== gzPath) {
+    if (!verified && finalPath !== gzPath) {
       await fs.promises.rm(finalPath, { force: true }).catch(() => {});
     }
     const safeMsg = sanitizeErrorMessage(err.message, dbConfig.password);
@@ -287,4 +298,22 @@ export async function pruneOldBackups(backupDir, retentionDays = 30) {
     logger.info("[Backup] Retention cleanup complete: removed %d expired backup artifact(s).", prunedCount);
   }
   return prunedCount;
+}
+
+// Copy each verified artifact without deleting older remote recovery points.
+export async function copyOffsiteBackup(filePath, remote, spawnFn = spawn) {
+  if (!remote.includes(":") || !filePath.endsWith(".enc")) {
+    throw new Error("An encrypted backup and offsite destination are required.");
+  }
+  for (const source of [filePath, filePath + ".sha256"]) {
+    await new Promise((resolve, reject) => {
+      const child = spawnFn("rclone", [
+        "copyto", source, remote.replace(/\/$/, "") + "/" + path.basename(source),
+        "--retries", "3", "--timeout", "60s",
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      child.stderr.resume();
+      child.on("error", () => reject(new Error("Unable to start offsite backup transfer.")));
+      child.on("close", code => code === 0 ? resolve() : reject(new Error("Offsite backup transfer failed.")));
+    });
+  }
 }

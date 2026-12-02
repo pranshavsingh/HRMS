@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -56,17 +56,18 @@ export default function LeaveScreen() {
   });
 
   const [form, setForm] = useState({
-    leave_type: "casual",
+    leave_type: "",
     from_date: todayStr,
     to_date: todayStr,
     reason: "",
   });
 
-  const [availableLeaveTypes, setAvailableLeaveTypes] = useState<{ leave_code: string; leave_name: string }[]>([
-    { leave_code: "casual", leave_name: "CASUAL" },
-    { leave_code: "sick", leave_name: "SICK" },
-    { leave_code: "paid", leave_name: "PAID" },
-  ]);
+  const [availableLeaveTypes, setAvailableLeaveTypes] = useState<{ leave_code: string; leave_name: string }[]>([]);
+  const [leaveTypesStatus, setLeaveTypesStatus] = useState<"loading" | "ready" | "error">("loading");
+  const leaveTypesRequest = useRef(0);
+  const currentLeaveTypes = useRef<typeof availableLeaveTypes>([]);
+  const canChooseLeaveType = leaveTypesStatus === "ready" &&
+    availableLeaveTypes.some((type) => type.leave_code === form.leave_type);
 
   // Calendar picker modal state
   const [calendarTarget, setCalendarTarget] = useState<"from" | "to" | null>(null);
@@ -106,22 +107,29 @@ export default function LeaveScreen() {
 
   const fetchLeaveTypes = useCallback(async () => {
     if (!user || !isAuthenticated) return;
+    const request = ++leaveTypesRequest.current;
+    currentLeaveTypes.current = [];
+    setLeaveTypesStatus("loading");
     try {
-      const typesRes = await api.get("/leave/policy/available-types/").catch(() => ({ data: { leave_types: [] } }));
-      const policyTypes = Array.isArray(typesRes.data?.leave_types) ? typesRes.data.leave_types : [];
-      if (policyTypes.length > 0) {
-        const mapped = policyTypes.map((t: any) => ({
-          leave_code: String(t.leave_code),
-          leave_name: String(t.leave_name || t.leave_code).toUpperCase(),
-        }));
-        setAvailableLeaveTypes(mapped);
-        setForm((prev) =>
-          mapped.some((t: any) => t.leave_code === prev.leave_type)
-            ? prev
-            : { ...prev, leave_type: mapped[0].leave_code }
-        );
-      }
-    } catch {}
+      const { data } = await api.get("/leave/policy/available-types/");
+      if (!Array.isArray(data?.leave_types)) throw new Error("Invalid leave policy response");
+      const mapped: typeof availableLeaveTypes = data.leave_types.map((type: { leave_code: string; leave_name?: string }) => ({
+        leave_code: type.leave_code,
+        leave_name: (type.leave_name || type.leave_code).toUpperCase(),
+      }));
+      if (request !== leaveTypesRequest.current) return;
+      currentLeaveTypes.current = mapped;
+      setAvailableLeaveTypes(mapped);
+      setForm((prev) => mapped.some((type) => type.leave_code === prev.leave_type)
+        ? prev
+        : { ...prev, leave_type: mapped[0]?.leave_code ?? "" });
+      setLeaveTypesStatus("ready");
+    } catch {
+      if (request !== leaveTypesRequest.current) return;
+      setAvailableLeaveTypes([]);
+      setForm((prev) => ({ ...prev, leave_type: "" }));
+      setLeaveTypesStatus("error");
+    }
   }, [user, isAuthenticated]);
 
   const fetchLeaveData = useCallback(async () => {
@@ -175,6 +183,10 @@ export default function LeaveScreen() {
   }, [form.from_date, form.to_date, leaves]);
 
   const handleSubmit = async (confirmedBalance?: { available: number; projected: number; snapshot: string }) => {
+    if (!currentLeaveTypes.current.some((type) => type.leave_code === form.leave_type)) {
+      Alert.alert("Leave type unavailable", "Wait for the leave policy to load, then choose an available type.");
+      return;
+    }
     if (hasOverlap) {
       Alert.alert("Date Overlap", "Selected dates overlap with an existing approved or pending leave request.");
       return;
@@ -209,7 +221,7 @@ export default function LeaveScreen() {
       const res = await api.post("/leave/apply/", payload);
       Alert.alert("Success", res.data.message || "Leave applied successfully.");
       setForm({
-        leave_type: availableLeaveTypes[0]?.leave_code || "casual",
+        leave_type: currentLeaveTypes.current[0]?.leave_code ?? "",
         from_date: todayStr,
         to_date: todayStr,
         reason: "",
@@ -365,8 +377,17 @@ export default function LeaveScreen() {
 
           {/* Leave Type Dropdown */}
           <Text style={styles.inputLabel}>Leave Type</Text>
+          {leaveTypesStatus === "loading" && <Text>Loading leave types…</Text>}
+          {leaveTypesStatus === "error" && (
+            <TouchableOpacity accessibilityRole="button" onPress={() => void fetchLeaveTypes()}>
+              <Text style={styles.inputLabel}>Could not load leave types. Tap to retry.</Text>
+            </TouchableOpacity>
+          )}
+          {leaveTypesStatus === "ready" && availableLeaveTypes.length === 0 && (
+            <Text>No leave types are available under your current policy.</Text>
+          )}
           <View style={styles.selectorRow}>
-            {availableLeaveTypes.map((typeObj) => (
+            {leaveTypesStatus === "ready" && availableLeaveTypes.map((typeObj) => (
               <TouchableOpacity
                 key={typeObj.leave_code}
                 style={[styles.selectorBtn, form.leave_type === typeObj.leave_code && styles.selectorBtnActive]}
@@ -439,8 +460,8 @@ export default function LeaveScreen() {
 
           {/* Submit Trigger */}
           <TouchableOpacity
-            style={[styles.submitBtn, (submitting || hasOverlap) && styles.submitBtnDisabled]}
-            disabled={submitting || hasOverlap}
+            style={[styles.submitBtn, (submitting || hasOverlap || !canChooseLeaveType) && styles.submitBtnDisabled]}
+            disabled={submitting || hasOverlap || !canChooseLeaveType}
             onPress={() => handleSubmit()}
           >
             {submitting ? (

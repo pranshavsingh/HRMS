@@ -78,6 +78,33 @@ describe("BUG-002: Shared Single-Flight Refresh Token Rotation", () => {
     registerTokenChangeCallback(() => {});
   });
 
+  it("shares a bounded refresh and allows a new attempt after a timeout", async () => {
+    store.set("refresh_token", "refresh-v1");
+    const timeout = Object.assign(new Error("Refresh timed out"), { code: "ECONNABORTED" });
+    const originalPost = axios.post;
+    let requests = 0;
+    axios.post = async (_url, _body, config) => {
+      assert.equal(config.timeout, 15000);
+      requests += 1;
+      if (requests === 1) throw timeout;
+      return { data: { access: "access-v2", refresh: "refresh-v2" } };
+    };
+
+    try {
+      const results = await Promise.allSettled([refreshAccessToken(), refreshAccessToken()]);
+      assert.deepEqual(results, [
+        { status: "rejected", reason: timeout },
+        { status: "rejected", reason: timeout },
+      ]);
+      assert.equal(requests, 1);
+      assert.equal(isAuthFailureError(timeout), false);
+      assert.equal(await refreshAccessToken(), "access-v2");
+      assert.equal(requests, 2);
+    } finally {
+      axios.post = originalPost;
+    }
+  });
+
   it("persists both rotated access and refresh tokens and never reuses the old refresh token", async () => {
     store.set("token", "expired-access");
     store.set("refresh_token", "refresh-v1");

@@ -121,7 +121,7 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden">
+        <div className="fixed left-3 right-3 top-[var(--hrms-navbar-height)] mt-2 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-slate-900">Notifications</h3>
@@ -168,7 +168,7 @@ export default function NotificationBell() {
             </button>
           </div>
 
-          <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[min(24rem,45dvh)] overflow-y-auto divide-y divide-slate-100">
             {loading ? (
               <div className="p-6 text-center text-xs text-slate-500">Loading notifications...</div>
             ) : recentNotifications.length === 0 ? (

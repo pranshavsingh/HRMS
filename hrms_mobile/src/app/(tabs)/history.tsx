@@ -27,7 +27,7 @@ import {
   Clock,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { formatCompanyDate } from "../../utils/date";
+import { formatCompanyDate, getTodayDateString } from "../../utils/date";
 
 interface HistoryRecord {
   id: number;
@@ -91,8 +91,7 @@ export default function HistoryScreen() {
   const [viewMode, setViewMode] = useState<ViewMode>("register");
 
   // Monthly Register States
-  const now = new Date();
-  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const currentMonthStr = getTodayDateString().slice(0, 7);
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr);
   const [registerLoading, setRegisterLoading] = useState(true);
   const [registerSummary, setRegisterSummary] = useState<RegisterSummary | null>(null);
@@ -136,7 +135,7 @@ export default function HistoryScreen() {
   // 2. Fetch Punch Logs
   const getDateParams = useCallback((range: FilterRange) => {
     const pad = (n: number) => String(n).padStart(2, "0");
-    const refNow = new Date();
+    const refNow = new Date(`${getTodayDateString()}T12:00:00`);
     if (range === "this_month") {
       const year = refNow.getFullYear();
       const month = pad(refNow.getMonth() + 1);

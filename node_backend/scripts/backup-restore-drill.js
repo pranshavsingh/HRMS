@@ -5,7 +5,7 @@ import zlib from "zlib";
 import { spawn } from "child_process";
 import { pipeline } from "stream/promises";
 import mysql from "mysql2/promise";
-import { runDatabaseBackup, decryptFileAesGcm } from "../src/utils/backup.js";
+import { runDatabaseBackup, decryptFileAesGcm, verifyBackupFile } from "../src/utils/backup.js";
 
 /**
  * Disposable Staging Backup & Restore Drill.
@@ -19,7 +19,7 @@ async function runRestoreDrill() {
   const sourceDb = process.env.MYSQL_DATABASE || "hrms_ci_test";
   const targetDb = process.env.DISPOSABLE_RESTORE_DB || "hrms_restore_drill";
 
-  if (targetDb === sourceDb) {
+  if (!/^hrms_restore_[a-zA-Z0-9_]+$/.test(targetDb) || targetDb === sourceDb) {
     throw new Error("DISPOSABLE_RESTORE_DB must be distinct from MYSQL_DATABASE.");
   }
 
@@ -27,19 +27,27 @@ async function runRestoreDrill() {
   const encryptionKey = process.env.BACKUP_ENCRYPTION_KEY || "";
 
   const startMs = Date.now();
-  const backupResult = await runDatabaseBackup({
+  const suppliedBackup = process.env.RESTORE_BACKUP_FILE;
+  if (suppliedBackup) await fs.promises.access(suppliedBackup + ".sha256");
+  const backupResult = suppliedBackup ? {
+    filePath: suppliedBackup, encrypted: suppliedBackup.endsWith(".enc"),
+    ...(await verifyBackupFile(suppliedBackup, { encryptionKey })),
+  } : await runDatabaseBackup({
     backupDir,
     encryptionKey,
     dbConfig: { host, port, user, password, database: sourceDb },
   });
 
+  await fs.promises.mkdir(backupDir, { recursive: true });
   const conn = await mysql.createConnection({ host, port, user, password });
   const tmpSqlPath = path.join(backupDir, `restore_${Date.now()}.sql`);
   const tmpGzPath = `${tmpSqlPath}.gz`;
 
+  let created = false;
   try {
-    await conn.query(`DROP DATABASE IF EXISTS \`${targetDb}\``);
     await conn.query(`CREATE DATABASE \`${targetDb}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+
+    created = true;
 
     if (backupResult.filePath.endsWith(".enc")) {
       const crypto = await import("crypto");
@@ -101,6 +109,16 @@ async function runRestoreDrill() {
       }
     }
 
+    if (!suppliedBackup && Number(dstTables[0].c) !== Number(srcTables[0].c)) {
+      throw new Error("Restored table count differs from source.");
+    }
+    for (const tbl of requiredTables) {
+      const [rows] = await conn.query(`SELECT COUNT(*) AS c FROM \`${targetDb}\`.\`${tbl}\``);
+      if (!suppliedBackup) {
+        const [original] = await conn.query(`SELECT COUNT(*) AS c FROM \`${sourceDb}\`.\`${tbl}\``);
+        if (Number(rows[0].c) !== Number(original[0].c)) throw new Error("Restored row count differs for " + tbl);
+      }
+    }
     const durationMs = Date.now() - startMs;
     console.log(
       JSON.stringify({
@@ -114,13 +132,11 @@ async function runRestoreDrill() {
       })
     );
 
-    if (Number(dstTables[0].c) < Number(srcTables[0].c)) {
-      throw new Error("Restored table count is less than source table count.");
-    }
+
   } finally {
     await fs.promises.rm(tmpSqlPath, { force: true }).catch(() => {});
     await fs.promises.rm(tmpGzPath, { force: true }).catch(() => {});
-    await conn.query(`DROP DATABASE IF EXISTS \`${targetDb}\``).catch(() => {});
+    if (created) await conn.query(`DROP DATABASE IF EXISTS \`${targetDb}\``).catch(() => {});
     await conn.end();
   }
 }

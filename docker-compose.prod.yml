@@ -115,7 +115,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
-      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:-}
+      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:?Migrate existing face records before configuring this key}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
@@ -129,6 +129,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-HRMS <noreply@sseone.io>}
+    volumes:
+      - uploads_data:/app/src/uploads
     deploy:
       replicas: ${BACKEND_REPLICAS:-2}
     networks:
@@ -139,6 +141,10 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
       - "traefik.http.routers.hrms-be-sslip-http.entryPoints=http"
+      - "traefik.http.routers.hrms-be-sslip-http.middlewares=hrms-be-canonical"
+      - "traefik.http.middlewares.hrms-be-canonical.redirectregex.regex=^http://[^/]+/(.*)"
+      - "traefik.http.middlewares.hrms-be-canonical.redirectregex.replacement=https://api.sseone.io/$${1}"
+      - "traefik.http.middlewares.hrms-be-canonical.redirectregex.permanent=true"
       - "traefik.http.routers.hrms-be-sslip-http.rule=Host(`api-hrms.201.18.198.223.sslip.io`) && PathPrefix(`/`)"
       - "traefik.http.routers.hrms-be-sslip-http.service=hrms-be-svc"
       - "traefik.http.routers.hrms-be-http.entryPoints=http"
@@ -193,15 +199,22 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       OTP_SECRET: ${OTP_SECRET}
       OUTBOX_ENCRYPTION_KEY: ${OUTBOX_ENCRYPTION_KEY}
-      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:-}
+      FACE_DESCRIPTOR_ENCRYPTION_KEY: ${FACE_DESCRIPTOR_ENCRYPTION_KEY:?Migrate existing face records before configuring this key}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://sseone.io,https://www.sseone.io,https://api.sseone.io,https://sseone.in,https://www.sseone.in,https://api.sseone.in,http://hrms.201.18.198.223.sslip.io}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       BACKUP_DIR: /app/backups
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
-      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
-      BACKUP_ALERT_WEBHOOK_URL: ${BACKUP_ALERT_WEBHOOK_URL:-}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?BACKUP_ENCRYPTION_KEY is required}
+      BACKUP_ALERT_WEBHOOK_URL: ${BACKUP_ALERT_WEBHOOK_URL:?BACKUP_ALERT_WEBHOOK_URL is required}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:?BACKUP_REMOTE is required}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:?BACKUP_S3_ACCESS_KEY_ID is required}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY is required}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${BACKUP_S3_ENDPOINT:?BACKUP_S3_ENDPOINT is required}
+      RCLONE_CONFIG_OFFSITE_REGION: ${BACKUP_S3_REGION:-auto}
       RUN_MIGRATIONS: "false"
       WORKER_HEALTH_PORT: "8001"
       SMTP_HOST: ${SMTP_HOST:-smtp.hostinger.com}
@@ -241,6 +254,10 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
       - "traefik.http.routers.hrms-fe-sslip-http.entryPoints=http"
+      - "traefik.http.routers.hrms-fe-sslip-http.middlewares=hrms-fe-canonical"
+      - "traefik.http.middlewares.hrms-fe-canonical.redirectregex.regex=^http://[^/]+/(.*)"
+      - "traefik.http.middlewares.hrms-fe-canonical.redirectregex.replacement=https://sseone.io/$${1}"
+      - "traefik.http.middlewares.hrms-fe-canonical.redirectregex.permanent=true"
       - "traefik.http.routers.hrms-fe-sslip-http.rule=Host(`hrms.201.18.198.223.sslip.io`) && PathPrefix(`/`)"
       - "traefik.http.routers.hrms-fe-sslip-http.service=hrms-fe-svc"
       - "traefik.http.routers.hrms-fe-http.entryPoints=http"
@@ -297,6 +314,9 @@ volumes:
   redis_data:
     external: true
     name: hrms_redis_data
+  uploads_data:
+    external: true
+    name: hrms_uploads_data
   backups_data:
     external: true
     name: hrms_backups_data

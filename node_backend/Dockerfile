@@ -2,9 +2,11 @@ FROM node:22-alpine
 
 # Set working directory
 WORKDIR /app
+ARG RELEASE_REVISION=unknown
+ENV RELEASE_REVISION=$RELEASE_REVISION
 
 # Install wget, curl, and mariadb-client (provides mysqldump/mysql for full DB backups)
-RUN apk add --no-cache wget curl mariadb-client
+RUN apk add --no-cache wget curl mariadb-client rclone
 
 # Install production dependencies
 COPY package.json package-lock.json ./

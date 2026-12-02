@@ -151,6 +151,7 @@ describe("P1.5, P1.6, P1.7 — API Validation, Path Traversal & Log Redaction Su
         MYSQL_USER: "root",
         MYSQL_PASSWORD: "pwd",
         MYSQL_DATABASE: "hrms",
+        FACE_DESCRIPTOR_ENCRYPTION_KEY: "dedicated_face_key_with_at_least_32_characters",
         CORS_ORIGIN: "https://hrms.company.com,https://admin.hrms.company.com"
       });
       assert.equal(check.valid, true);

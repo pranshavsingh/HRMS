@@ -28,6 +28,7 @@ import {
 import Layout from "../components/layout/Layout";
 import Loader from "../components/common/Loader";
 import API from "../api/axios";
+import { previewLegacyDocument } from "../api/document-preview";
 import { useAuth } from "../context/AuthContext";
 import { usePopup } from "../context/PopupContext";
 import { useSite } from "../context/SiteContext";
@@ -271,13 +272,20 @@ export default function EmployeeDocuments() {
   };
 
   const handleDownload = async (doc) => {
+    const isLegacy = doc.file?.startsWith("/media/");
     const targetUrl = doc.download_url || getFileUrl(doc.file);
     const empName = selectedEmployeeObj?.name || selectedEmployeeObj?.username || "employee";
     setDownloadingId(doc.id);
     try {
-      const res = await fetch(targetUrl);
-      if (!res.ok) throw new Error("Download request failed");
-      const blob = await res.blob();
+      let blob;
+      if (isLegacy) {
+        const response = await API.get(`/auth/documents/download/${doc.id}/`, { responseType: "blob" });
+        blob = response.data;
+      } else {
+        const response = await fetch(targetUrl);
+        if (!response.ok) throw new Error("Download request failed");
+        blob = await response.blob();
+      }
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = blobUrl;
@@ -299,6 +307,10 @@ export default function EmployeeDocuments() {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
     } catch (err) {
+      if (isLegacy) {
+        showPopup("Unable to download this document", "error");
+        return;
+      }
       console.warn("Direct blob download failed, falling back to secure attachment URL:", err);
       window.location.assign(targetUrl);
     } finally {
@@ -562,7 +574,13 @@ export default function EmployeeDocuments() {
                           <td className="px-6 py-4 text-right">
                             <div className="flex justify-end gap-2">
                               <a
-                                href={getFileUrl(doc.file)}
+                                href={doc.file?.startsWith("/media/") ? undefined : getFileUrl(doc.file)}
+                                onClick={doc.file?.startsWith("/media/") ? (event) => previewLegacyDocument(event, doc.id, showPopup) : undefined}
+                                role={doc.file?.startsWith("/media/") ? "button" : undefined}
+                                tabIndex={doc.file?.startsWith("/media/") ? 0 : undefined}
+                                onKeyDown={doc.file?.startsWith("/media/") ? (event) => {
+                                  if (event.key === "Enter" || event.key === " ") void previewLegacyDocument(event, doc.id, showPopup);
+                                } : undefined}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100"

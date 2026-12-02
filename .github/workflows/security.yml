@@ -1,6 +1,7 @@
 name: HRMS Security Hardening CI
 
 on:
+  workflow_call:
   push:
     branches:
       - main
@@ -490,6 +491,13 @@ jobs:
 
       - name: Validate Production Docker Compose Configuration
         env:
+          FACE_DESCRIPTOR_ENCRYPTION_KEY: ci_face_encryption_key_at_least_32_characters
+          BACKUP_ENCRYPTION_KEY: ci_backup_encryption_key_at_least_32_characters
+          BACKUP_REMOTE: offsite:ci-backups/hrms
+          BACKUP_ALERT_WEBHOOK_URL: https://example.invalid/backup-alert
+          BACKUP_S3_ACCESS_KEY_ID: ci-placeholder
+          BACKUP_S3_SECRET_ACCESS_KEY: ci-placeholder
+          BACKUP_S3_ENDPOINT: https://example.invalid
           MYSQL_ROOT_PASSWORD: ci_root_password_placeholder
           MYSQL_PASSWORD: ci_mysql_password_placeholder
           JWT_SECRET: super_secure_ci_test_jwt_secret_with_32_characters_min

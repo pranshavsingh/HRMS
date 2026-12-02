@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import API from "../../api/axios";
 import { usePopup } from "../../context/PopupContext";
-import { formatDateTime } from "../../utils/date";
+import { formatDateTime, getCompanyLocalDate } from "../../utils/date";
 
 const defaultType = (suffix = "") => ({
   leave_code: suffix ? `new_leave_${suffix}` : "new_leave",
@@ -104,7 +104,7 @@ export default function CompanyLeavePolicy() {
     leave_code: "casual",
     eligible: true,
     entitlement_override: "",
-    effective_from: new Date().toISOString().slice(0, 10),
+    effective_from: getCompanyLocalDate(),
     effective_to: "",
     reason: "",
   });
@@ -440,7 +440,7 @@ export default function CompanyLeavePolicy() {
         effective_to: eligibility.effective_to || null,
       });
       showPopup("Employee leave eligibility saved", "success");
-      setEligibility((value) => ({ ...value, employee_id: "", entitlement_override: "", reason: "" }));
+      setEligibility((value) => ({ ...value, employee_id: "", entitlement_override: "", effective_from: getCompanyLocalDate(), effective_to: "", reason: "" }));
       setEmpQuery("");
       await load();
       setBalanceRefresh((value) => value + 1);

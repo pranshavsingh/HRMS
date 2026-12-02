@@ -1,9 +1,12 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Modal,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   ScrollView,
@@ -70,6 +73,8 @@ export default function ApprovalsScreen() {
   const [activeQueue, setActiveQueue] = useState<"punches" | "leaves">("punches");
   // Selected punch modal display
   const [selectedPunch, setSelectedPunch] = useState<PunchException | null>(null);
+  const [rejectionComment, setRejectionComment] = useState<string | null>(null);
+  const punchActionPending = useRef(false);
   const [actioningId, setActioningId] = useState<number | null>(null);
 
   const enabledAuth = Boolean(user && isAuthenticated);
@@ -142,17 +147,33 @@ export default function ApprovalsScreen() {
   useRealtime("attendance_update", useCallback(() => { void refreshPunch(); }, [refreshPunch]));
   useRealtime("realtime:connected", useCallback(() => { void fetchQueues(); }, [fetchQueues]));
 
-  const handleActionPunch = async (id: number, decision: "approved" | "rejected") => {
+  const openPunchRejection = (item: PunchException) => {
+    setSelectedPunch(item);
+    setRejectionComment("");
+  };
+
+  const closePunchModal = () => {
+    if (punchActionPending.current) return;
+    setSelectedPunch(null);
+    setRejectionComment(null);
+  };
+
+  const handleActionPunch = async (id: number, decision: "approved" | "rejected", comment = "") => {
+    if (punchActionPending.current) return;
+    punchActionPending.current = true;
     setActioningId(id);
     try {
-      await api.post(`/attendance/approvals/${id}/`, { status: decision });
+      const payload = comment.trim() ? { status: decision, comment: comment.trim() } : { status: decision };
+      await api.post(`/attendance/approvals/${id}/`, payload);
       Alert.alert("Success", `Punch exception ${decision} successfully.`);
       setSelectedPunch(null);
+      setRejectionComment(null);
       void fetchQueues();
     } catch (err: any) {
       console.error("Error actioning punch", err);
       Alert.alert("Error", err.response?.data?.error || "Failed to submit decision.");
     } finally {
+      punchActionPending.current = false;
       setActioningId(null);
     }
   };
@@ -205,7 +226,7 @@ export default function ApprovalsScreen() {
           <View style={styles.actionGroup}>
             <TouchableOpacity
               style={[styles.circleBtn, styles.btnReject]}
-              onPress={() => handleActionPunch(item.id, "rejected")}
+              onPress={() => openPunchRejection(item)}
               disabled={actioningId !== null}
             >
               <X size={16} color="#ffffff" />
@@ -339,63 +360,96 @@ export default function ApprovalsScreen() {
         visible={selectedPunch !== null}
         transparent
         animationType="slide"
-        onRequestClose={() => setSelectedPunch(null)}
+        onRequestClose={closePunchModal}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           {selectedPunch && (
             <View style={styles.modalContent}>
               {/* Header */}
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>{selectedPunch.employee_name}</Text>
-                <TouchableOpacity onPress={() => setSelectedPunch(null)} style={styles.closeBtn}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close attendance dialog" onPress={closePunchModal} disabled={actioningId !== null} style={styles.closeBtn}>
                   <X size={20} color="#152238" />
                 </TouchableOpacity>
               </View>
 
-              {/* Photo Display */}
-              <ScrollView contentContainerStyle={styles.modalScroll}>
-                <Image
-                  source={{ uri: selectedPunch.photo_url }}
-                  style={styles.selfieImage}
-                  contentFit="cover"
-                />
-
-                <View style={styles.modalMetaCard}>
-                  <Text style={styles.metaRow}>
-                    Session: Punch {selectedPunch.type?.toUpperCase()}
-                  </Text>
-                  <Text style={styles.metaRow}>Date: {formatCompanyDate(selectedPunch.date)}</Text>
-                  <Text style={styles.metaRow}>Time: {selectedPunch.punch_time}</Text>
-                  <View style={{ marginTop: 4 }}>
-                    <LocationDisplay
-                      latitude={selectedPunch.latitude}
-                      longitude={selectedPunch.longitude}
-                      prefix="Location:"
-                    />
+              {rejectionComment !== null ? (
+                <ScrollView contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
+                  <Text style={styles.metaRow}>Reject this attendance exception for {selectedPunch.employee_name}?</Text>
+                  <TextInput
+                    accessibilityLabel="Rejection comment (optional)"
+                    placeholder="Rejection comment (optional)"
+                    value={rejectionComment}
+                    onChangeText={setRejectionComment}
+                    editable={actioningId === null}
+                    maxLength={500}
+                    multiline
+                    style={styles.rejectionInput}
+                  />
+                  <View style={styles.modalActionRow}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={[styles.modalActionBtn, styles.btnApprove, { marginRight: 12 }]}
+                      onPress={closePunchModal}
+                      disabled={actioningId !== null}
+                    >
+                      <Text style={styles.btnText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={[styles.modalActionBtn, styles.btnReject]}
+                      onPress={() => void handleActionPunch(selectedPunch.id, "rejected", rejectionComment)}
+                      disabled={actioningId !== null}
+                    >
+                      <Text style={styles.btnText}>{actioningId === null ? "Confirm rejection" : "Rejecting…"}</Text>
+                    </TouchableOpacity>
                   </View>
-                </View>
+                </ScrollView>
+              ) : (
+                <ScrollView contentContainerStyle={styles.modalScroll}>
+                  <Image
+                    source={{ uri: selectedPunch.photo_url }}
+                    style={styles.selfieImage}
+                    contentFit="cover"
+                  />
 
-                {/* Approve / Reject Actions in Modal */}
-                <View style={styles.modalActionRow}>
-                  <TouchableOpacity
-                    style={[styles.modalActionBtn, styles.btnReject, { marginRight: 12 }]}
-                    onPress={() => handleActionPunch(selectedPunch.id, "rejected")}
-                    disabled={actioningId !== null}
-                  >
-                    <Text style={styles.btnText}>Reject Punch</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.modalActionBtn, styles.btnApprove]}
-                    onPress={() => handleActionPunch(selectedPunch.id, "approved")}
-                    disabled={actioningId !== null}
-                  >
-                    <Text style={styles.btnText}>Approve Punch</Text>
-                  </TouchableOpacity>
-                </View>
-              </ScrollView>
+                  <View style={styles.modalMetaCard}>
+                    <Text style={styles.metaRow}>
+                      Session: Punch {selectedPunch.type?.toUpperCase()}
+                    </Text>
+                    <Text style={styles.metaRow}>Date: {formatCompanyDate(selectedPunch.date)}</Text>
+                    <Text style={styles.metaRow}>Time: {selectedPunch.punch_time}</Text>
+                    <View style={{ marginTop: 4 }}>
+                      <LocationDisplay
+                        latitude={selectedPunch.latitude}
+                        longitude={selectedPunch.longitude}
+                        prefix="Location:"
+                      />
+                    </View>
+                  </View>
+
+                  {/* Approve / Reject Actions in Modal */}
+                  <View style={styles.modalActionRow}>
+                    <TouchableOpacity
+                      style={[styles.modalActionBtn, styles.btnReject, { marginRight: 12 }]}
+                      onPress={() => openPunchRejection(selectedPunch)}
+                      disabled={actioningId !== null}
+                    >
+                      <Text style={styles.btnText}>Reject Punch</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.modalActionBtn, styles.btnApprove]}
+                      onPress={() => handleActionPunch(selectedPunch.id, "approved")}
+                      disabled={actioningId !== null}
+                    >
+                      <Text style={styles.btnText}>Approve Punch</Text>
+                    </TouchableOpacity>
+                  </View>
+                </ScrollView>
+              )}
             </View>
           )}
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -663,6 +717,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     marginBottom: 4,
+  },
+  rejectionInput: {
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    color: "#152238",
+    borderRadius: 10,
+    minHeight: 84,
+    padding: 12,
+    marginVertical: 12,
+    textAlignVertical: "top",
   },
   modalActionRow: {
     flexDirection: "row",

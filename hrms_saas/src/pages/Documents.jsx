@@ -13,6 +13,7 @@ import Layout from "../components/layout/Layout";
 import Loader from "../components/common/Loader";
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
+import { previewLegacyDocument } from "../api/document-preview";
 import { usePopup } from "../context/PopupContext";
 import { useRealtime } from "../context/RealtimeContext";
 
@@ -100,13 +101,20 @@ export default function Documents() {
   });
 
   const handleDownload = async (doc) => {
+    const isLegacy = doc.file?.startsWith("/media/");
     const targetUrl = doc.download_url || getFileUrl(doc.file);
     const cleanTitle = (doc.title || "document").replace(/[^a-zA-Z0-9_-]/g, "_");
     setDownloadingId(doc.id);
     try {
-      const res = await fetch(targetUrl);
-      if (!res.ok) throw new Error("Download request failed");
-      const blob = await res.blob();
+      let blob;
+      if (isLegacy) {
+        const response = await API.get(`/auth/documents/download/${doc.id}/`, { responseType: "blob" });
+        blob = response.data;
+      } else {
+        const response = await fetch(targetUrl);
+        if (!response.ok) throw new Error("Download request failed");
+        blob = await response.blob();
+      }
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = blobUrl;
@@ -126,6 +134,10 @@ export default function Documents() {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
     } catch (err) {
+      if (isLegacy) {
+        showPopup("Unable to download this document", "error");
+        return;
+      }
       console.warn("Direct blob download failed, opening secure attachment safely in new tab:", err);
       // Fallback: open attachment safely in a new tab without navigating away from the HRMS application
       const fallbackLink = document.createElement("a");
@@ -240,6 +252,7 @@ export default function Documents() {
           ) : (
             <div className="grid gap-5 p-6 md:grid-cols-2 xl:grid-cols-3">
               {documents.map((doc) => {
+                const isLegacy = doc.file?.startsWith("/media/");
                 const fileUrl = getFileUrl(doc.file);
 
                 return (
@@ -266,7 +279,13 @@ export default function Documents() {
 
                     <div className="mt-5 flex flex-wrap gap-3">
                       <a
-                        href={fileUrl}
+                        href={isLegacy ? undefined : fileUrl}
+                        onClick={isLegacy ? (event) => previewLegacyDocument(event, doc.id, showPopup) : undefined}
+                        role={isLegacy ? "button" : undefined}
+                        tabIndex={isLegacy ? 0 : undefined}
+                        onKeyDown={isLegacy ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") void previewLegacyDocument(event, doc.id, showPopup);
+                        } : undefined}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"

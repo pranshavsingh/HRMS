@@ -42,24 +42,23 @@ export default function MyDocumentsScreen() {
   useRealtime("document_update", () => void refresh());
   useRealtime("realtime:connected", () => void refresh());
 
-  const handleViewDocument = async (url: string) => {
+  const handleViewDocument = async (id: number, url: string) => {
     if (!url) {
       Alert.alert("Invalid Document", "The document path is missing or unavailable.");
       return;
     }
 
-    let targetUrl = url;
-    if (targetUrl.startsWith("/media/") || targetUrl.startsWith("media/")) {
-      const base = (api.defaults.baseURL || "").replace(/\/api\/?$/, "");
-      targetUrl = `${base}${targetUrl.startsWith("/") ? "" : "/"}${targetUrl}`;
-    }
-
-    if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
-      Alert.alert("Unsupported Format", "Unable to open document: invalid URL protocol.");
-      return;
-    }
-
     try {
+      let targetUrl = url;
+      if (url.startsWith("/media/")) {
+        const { data } = await api.post(`/auth/documents/preview/${id}/`);
+        targetUrl = new URL(data.url, api.defaults.baseURL).href;
+      }
+
+      if (!/^https?:\/\//.test(targetUrl)) {
+        Alert.alert("Unsupported Format", "Unable to open document: invalid URL protocol.");
+        return;
+      }
       await WebBrowser.openBrowserAsync(targetUrl);
     } catch (err: any) {
       console.error("Failed to open document browser:", err);
@@ -105,7 +104,7 @@ export default function MyDocumentsScreen() {
             </View>
             <TouchableOpacity
               style={styles.viewBtn}
-              onPress={() => handleViewDocument(doc.file)}
+              onPress={() => handleViewDocument(doc.id, doc.file)}
             >
               <ExternalLink size={14} color="#2457D6" style={{ marginRight: 4 }} />
               <Text style={styles.viewBtnText}>View</Text>

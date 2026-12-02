@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native";
@@ -38,7 +38,9 @@ export default function HolidaysScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const requestId = useRef(0);
   const load = useCallback(async (showLoading = false) => {
+    const id = ++requestId.current;
     if (showLoading) setLoading(true);
     setError("");
     try {
@@ -65,16 +67,18 @@ export default function HolidaysScreen() {
             scope_type: a.scope_type,
           }))
         : [];
-      setHolidays([...timeItems, ...items]);
+      if (id === requestId.current) setHolidays([...timeItems, ...items]);
     } catch (err: any) {
       const errMsg =
         err?.response?.data?.error ||
         err?.response?.data?.message ||
         "Holiday calendar could not be loaded. Pull down to try again.";
-      setError(errMsg);
+      if (id === requestId.current) setError(errMsg);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [month]);
   useRealtime("holiday:created", () => load());
@@ -84,7 +88,12 @@ export default function HolidaysScreen() {
   useRealtime("realtime:connected", () => load());
   useFocusEffect(useCallback(() => { load(true); }, [load]));
 
-  const changeMonth = (delta: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+  const changeMonth = (delta: number) => {
+    requestId.current += 1;
+    setLoading(true);
+    setHolidays([]);
+    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+  };
   return <SafeAreaView style={styles.safe} edges={["bottom"]}>
     <View style={styles.container}>
       <View style={styles.heading}><CalendarDays color="#2457D6" size={26} /><View><Text style={styles.title}>Holiday Calendar</Text><Text style={styles.subtitle}>Company holidays and observances</Text></View></View>

@@ -23,9 +23,11 @@ RUN npm run build
 # Stage 2: Production Nginx Server
 # ============================================================================
 FROM nginx:1.27-alpine AS runner
+ARG RELEASE_REVISION=unknown
 
 # Remove default site
 RUN rm -rf /usr/share/nginx/html/*
+RUN printf "%s" "$RELEASE_REVISION" > /usr/share/nginx/html/release.txt
 
 # Copy custom Nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf

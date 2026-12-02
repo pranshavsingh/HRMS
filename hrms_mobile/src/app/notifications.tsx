@@ -141,6 +141,7 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState("");
 
   const fetchList = useCallback(
@@ -215,9 +216,16 @@ export default function NotificationsScreen() {
   };
 
   const handleMarkAll = async () => {
-    await markAllAsRead(null).catch(() => {});
-    const nowIso = new Date().toISOString();
-    setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || nowIso })));
+    if (markingAll) return;
+    setMarkingAll(true);
+    try {
+      await markAllAsRead(null);
+      await fetchList(null, false, false);
+    } catch {
+      Alert.alert("Could not mark notifications as read", "Please try again.");
+    } finally {
+      setMarkingAll(false);
+    }
   };
 
   const handleDeleteOne = async (id: number) => {
@@ -255,12 +263,14 @@ export default function NotificationsScreen() {
           <TouchableOpacity
             style={[styles.pill, !unreadOnly && styles.pillActive]}
             onPress={() => setUnreadOnly(false)}
+            disabled={markingAll}
           >
             <Text style={[styles.pillText, !unreadOnly && styles.pillTextActive]}>All</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.pill, unreadOnly && styles.pillActive]}
             onPress={() => setUnreadOnly(true)}
+            disabled={markingAll}
           >
             <Text style={[styles.pillText, unreadOnly && styles.pillTextActive]}>
               Unread{unreadCount > 0 ? ` (${unreadCount})` : ""}
@@ -274,7 +284,7 @@ export default function NotificationsScreen() {
             <Text style={styles.settingsText}>Push</Text>
           </TouchableOpacity>
           {unreadCount > 0 && (
-            <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAll}>
+            <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAll} disabled={markingAll}>
               <CheckCheck size={14} color="#2457D6" style={{ marginRight: 4 }} />
               <Text style={styles.markAllText}>Read all</Text>
             </TouchableOpacity>

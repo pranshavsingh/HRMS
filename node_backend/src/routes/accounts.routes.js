@@ -84,6 +84,8 @@ const signatureLimiter = rateLimit({
 r.get("/cloudinary/signature/", authenticate, signatureLimiter, c.getCloudinarySignature);
 r.post("/documents/register/", authenticate, validate(registerDocumentSchema), c.registerDirectDocument);
 r.get("/documents/detail/:id/", authenticate, restrictMobileDataExport, validate(paramIdSchema("id")), c.getDocumentDetailRedirect);
+r.post("/documents/preview/:id/", authenticate, validate(paramIdSchema("id")), c.createDocumentPreview);
+r.get("/documents/preview/:id/:ticket", validate(paramIdSchema("id")), c.openDocumentPreview);
 r.get("/documents/download/:id/", authenticate, attachTenantContext, restrictMobileDataExport, validate(paramIdSchema("id")), c.downloadDocument);
 r.delete("/documents/:id/", authenticate, attachTenantContext, authorize(["superadmin"]), validate(paramIdSchema("id")), c.deleteDocument);
 r.get("/audit-logs/", authenticate, authorize(["superadmin"]), validate(auditLogsQuerySchema), c.getAuditLogs);
