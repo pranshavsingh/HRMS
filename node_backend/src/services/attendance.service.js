@@ -500,7 +500,7 @@ export const attendanceService = {
     }
 
     try {
-      const result = await db.transaction(async (tx) => {
+      const result = await (kioskCtx?.runTransaction || db.transaction.bind(db))(async (tx) => {
         // 1. Acquire exclusive lock on the user record in accounts_user to serialize all attendance operations
         const user = await db.get("SELECT id, is_active FROM accounts_user WHERE id = ? FOR UPDATE", [userId], tx);
         if (!user || !user.is_active) {
@@ -703,7 +703,7 @@ export const attendanceService = {
     }
 
     try {
-      const result = await db.transaction(async (tx) => {
+      const result = await (kioskCtx?.runTransaction || db.transaction.bind(db))(async (tx) => {
         // 1. Acquire exclusive lock on the user record in accounts_user to serialize attendance operations
         const user = await db.get("SELECT id FROM accounts_user WHERE id = ? FOR UPDATE", [userId], tx);
         if (!user) {

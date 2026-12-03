@@ -325,12 +325,14 @@ describe("Plant Kiosk Face Recognition Attendance System", () => {
     };
     attendanceRepository.findOpenAttendance = async () => openAtt;
     siteService.getEmployeeSiteId = async () => 2;
-    attendanceService.punchIn = async () => ({ id: 901, message: "Punch In Successful" });
-    attendanceService.punchOut = async () => ({ id: 901, message: "Punch Out Successful" });
+    attendanceService.punchIn = async (...args) => args[7].kioskContext.runTransaction(async () => ({ id: 901, message: "Punch In Successful" }));
+    attendanceService.punchOut = async (...args) => args[7].kioskContext.runTransaction(async () => ({ id: 901, message: "Punch Out Successful" }));
     db.transaction = async (fn) => {
       const tx = {
-        async execute(sql) {
+        async execute(sql, params) {
           if (sql.includes("SET status = 'confirmed'") && txStore) {
+            txStore.attendance_id = params[0];
+            txStore.confirmed_at = new Date();
             txStore.status = "confirmed";
             txStore.idempotency_key = "idem-1";
           }
@@ -356,8 +358,10 @@ describe("Plant Kiosk Face Recognition Attendance System", () => {
     const retry = await faceRecognitionService.confirmKioskPunch(kiosk, prop1.transaction_id, "idem-1");
     assert.equal(retry.idempotent, true);
 
-    // 4. Duplicate without idempotency key fails
-    await assert.rejects(() => faceRecognitionService.confirmKioskPunch(kiosk, prop1.transaction_id, null), /already been processed/i);
+    // The transaction ID also recovers older callers that omitted a retry key.
+    const recovered = await faceRecognitionService.confirmKioskPunch(kiosk, prop1.transaction_id, null);
+    assert.equal(recovered.id, 901);
+    assert.equal(recovered.idempotent, true);
 
     // 5. Second scan with open attendance -> punch_out proposal, then cancel
     openAtt = { id: 901 };

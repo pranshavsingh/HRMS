@@ -7,6 +7,7 @@ import cookieParser from "cookie-parser";
 import compression from "compression";
 import morgan from "morgan";
 import path from "path";
+import { fileURLToPath } from "node:url";
 import { config } from "./config/env.js";
 import accountsRoutes from "./routes/accounts.routes.js";
 import attendanceRoutes from "./routes/attendance.routes.js";
@@ -234,6 +235,10 @@ export function createApp() {
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/manager", managerRoutes);
   app.use("/api/location", locationRoutes);
+
+  app.use("/kiosk-assets", express.static(fileURLToPath(new URL("../public/kiosk-assets", import.meta.url)), {
+    immutable: true, maxAge: "1y", index: false,
+  }));
 
   // System Liveness check
   app.get("/health", (_req, res) => res.json({ status: "alive", uptime: process.uptime() }));

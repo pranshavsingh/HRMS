@@ -469,118 +469,70 @@ export const faceRecognitionService = {
   async confirmKioskPunch(kioskDevice, transactionId, idempotencyKey = null, file = null) {
     const txId = String(transactionId || "").trim();
     if (!txId) throw new AppError("transaction_id is required.", 400);
+    const key = idempotencyKey ? String(idempotencyKey) : txId;
+    if (key.length > 128) throw new AppError("Invalid idempotency key.", 400);
+    const lookup = `SELECT * FROM workforce_kiosk_confirmation
+      WHERE transaction_id = ? AND kiosk_device_id = ? AND tenant_id = ?`;
+    const params = [txId, kioskDevice.id, kioskDevice.tenant_id];
+    const proposal = await db.get(lookup, params);
+    if (!proposal) throw new AppError("Confirmation transaction not found.", 404);
 
-    const claim = await db.transaction(async (tx) => {
-      if (idempotencyKey) {
-        const existingIdem = await db.get(
-          `SELECT * FROM workforce_kiosk_confirmation
-           WHERE kiosk_device_id = ? AND idempotency_key = ? LIMIT 1`,
-          [kioskDevice.id, String(idempotencyKey).slice(0, 128)],
-          tx
-        );
-        if (existingIdem && existingIdem.status === "confirmed") {
-          return { alreadyConfirmed: true, row: existingIdem };
-        }
-      }
-
-      const row = await db.get(
-        `SELECT * FROM workforce_kiosk_confirmation
-         WHERE transaction_id = ? AND kiosk_device_id = ? AND tenant_id = ?
-         FOR UPDATE`,
-        [txId, kioskDevice.id, kioskDevice.tenant_id],
-        tx
-      );
-      if (!row) throw new AppError("Confirmation transaction not found.", 404);
-      if (row.status === "confirmed") {
-        throw new AppError("This punch confirmation has already been processed.", 409);
-      }
-      if (row.status !== "pending") {
-        throw new AppError(`Confirmation is ${row.status}. Please scan again.`, 400);
-      }
-      if (new Date(row.expires_at).getTime() < Date.now()) {
-        await tx.execute("UPDATE workforce_kiosk_confirmation SET status = 'expired' WHERE id = ?", [row.id]);
-        throw new AppError("Confirmation expired. Please scan again.", 400);
-      }
-
-      // Revalidate active site assignment
-      const assignedSite = await siteService.getEmployeeSiteId(kioskDevice.tenant_id, row.user_id, todayYMD(), tx);
-      if (Number(assignedSite) !== Number(kioskDevice.site_id)) {
-        await tx.execute("UPDATE workforce_kiosk_confirmation SET status = 'cancelled' WHERE id = ?", [row.id]);
-        throw new AppError("Employee is no longer assigned to this plant site.", 403);
-      }
-
-      // Revalidate attendance state
-      const openAtt = await attendanceRepository.findOpenAttendance(row.user_id, tx, false);
-      const currentAction = openAtt ? "punch_out" : "punch_in";
-      if (currentAction !== row.detected_action) {
-        await tx.execute("UPDATE workforce_kiosk_confirmation SET status = 'expired' WHERE id = ?", [row.id]);
-        throw new AppError("Attendance state changed before confirmation. Please scan again.", 409);
-      }
-
-      await tx.execute(
-        `UPDATE workforce_kiosk_confirmation
-         SET status = 'confirmed', confirmed_at = NOW(), idempotency_key = COALESCE(?, idempotency_key)
-         WHERE id = ?`,
-        [idempotencyKey ? String(idempotencyKey).slice(0, 128) : null, row.id]
-      );
-
-      return { alreadyConfirmed: false, row };
-    });
-
-    if (claim.alreadyConfirmed) {
-      return {
-        id: claim.row.attendance_id,
-        action: claim.row.detected_action,
-        idempotent: true,
-        message: "Punch already confirmed.",
-      };
-    }
-
-    const row = claim.row;
-    const actor = { id: row.user_id, tenantId: kioskDevice.tenant_id, role: "employee", username: `kiosk:${kioskDevice.id}` };
+    const actor = { id: proposal.user_id, tenantId: kioskDevice.tenant_id, role: "employee", username: `kiosk:${kioskDevice.id}` };
     const telemetryMeta = {
       kioskContext: {
         punchSource: "kiosk",
         kioskDeviceId: kioskDevice.id,
         siteId: kioskDevice.site_id,
-        faceMatchDistance: row.face_match_distance != null ? Number(row.face_match_distance) : null,
+        faceMatchDistance: proposal.face_match_distance == null ? null : Number(proposal.face_match_distance),
         skipGeofence: true,
+        // Attendance, confirmation and audit must commit under the same connection.
+        runTransaction: (performPunch) => db.transaction(async (tx) => {
+          const row = await db.get(lookup + " FOR UPDATE", params, tx);
+          if (!row) throw new AppError("Confirmation transaction not found.", 404);
+          if (row.status === "confirmed") {
+            if (!row.attendance_id) {
+              throw new AppError("An administrator must reconcile this earlier punch.", 409, {
+                error: "An administrator must reconcile this earlier punch.",
+                code: "KIOSK_OUTCOME_UNKNOWN",
+              });
+            }
+            return {
+              id: row.attendance_id, tenant_id: row.tenant_id,
+              action: row.detected_action, idempotent: true,
+              server_time: new Date(row.confirmed_at).toISOString(),
+              message: "Punch already confirmed.",
+            };
+          }
+          if (row.status !== "pending" || new Date(row.expires_at).getTime() < Date.now()) {
+            throw new AppError("Confirmation expired or cancelled. Please scan again.", 400);
+          }
+          const assignedSite = await siteService.getEmployeeSiteId(kioskDevice.tenant_id, row.user_id, todayYMD(), tx);
+          if (Number(assignedSite) !== Number(kioskDevice.site_id)) {
+            throw new AppError("Employee is no longer assigned to this plant site.", 403);
+          }
+          // Match attendance's lock order before rechecking the proposed action.
+          await db.get("SELECT id FROM accounts_user WHERE id = ? FOR UPDATE", [row.user_id], tx);
+          const openAtt = await attendanceRepository.findOpenAttendance(row.user_id, tx, false);
+          if ((openAtt ? "punch_out" : "punch_in") !== row.detected_action) {
+            throw new AppError("Attendance state changed before confirmation. Please scan again.", 409);
+          }
+          const result = await performPunch(tx);
+          await tx.execute(
+            `UPDATE workforce_kiosk_confirmation SET status = 'confirmed', confirmed_at = NOW(),
+             attendance_id = ?, idempotency_key = ? WHERE id = ?`,
+            [result.id, key, row.id]
+          );
+          await tx.execute("UPDATE workforce_kiosk_device SET last_punch_at = NOW(), last_seen_at = NOW() WHERE id = ?", [kioskDevice.id]);
+          await auditService.log(actor, `KIOSK_${row.detected_action.toUpperCase()}_CONFIRMED`, result.id,
+            { kiosk_device_id: kioskDevice.id, site_id: kioskDevice.site_id, auth_method: row.auth_method, transaction_id: txId },
+            null, "INFO", tx);
+          return { ...result, action: row.detected_action, server_time: new Date().toISOString() };
+        }),
       },
     };
-
-    let attResult;
-    try {
-      attResult =
-        row.detected_action === "punch_in"
-          ? await attendanceService.punchIn(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta)
-          : await attendanceService.punchOut(row.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta);
-    } catch (err) {
-      // Revert confirmation claim to pending so transient punch errors remain retryable
-      await db.run(
-        `UPDATE workforce_kiosk_confirmation
-         SET status = 'pending', confirmed_at = NULL, idempotency_key = NULL
-         WHERE id = ? AND attendance_id IS NULL`,
-        [row.id]
-      ).catch(() => {});
-      throw err;
-    }
-
-    await db.run("UPDATE workforce_kiosk_confirmation SET attendance_id = ? WHERE id = ?", [attResult.id, row.id]);
-    await db.run("UPDATE workforce_kiosk_device SET last_punch_at = NOW(), last_seen_at = NOW() WHERE id = ?", [kioskDevice.id]);
-    await auditService.log(
-      actor,
-      `KIOSK_${row.detected_action.toUpperCase()}_CONFIRMED`,
-      attResult.id,
-      { kiosk_device_id: kioskDevice.id, site_id: kioskDevice.site_id, auth_method: row.auth_method, transaction_id: row.transaction_id },
-      null,
-      "INFO"
-    );
-
-    return {
-      ...attResult,
-      action: row.detected_action,
-      server_time: new Date().toISOString(),
-    };
+    return proposal.detected_action === "punch_in"
+      ? attendanceService.punchIn(proposal.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta)
+      : attendanceService.punchOut(proposal.user_id, 0, 0, file, actor, file ? null : "kiosk_verified", null, telemetryMeta);
   },
 
   async cancelKioskConfirmation(kioskDevice, transactionId) {

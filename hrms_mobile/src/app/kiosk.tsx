@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  Easing,
+  Linking,
   Alert,
   BackHandler,
   Modal,
@@ -30,12 +35,15 @@ import {
   X,
 } from "lucide-react-native";
 import api from "../services/api";
+import CameraViewOverlay from "../components/CameraViewOverlay";
+import { KIOSK_ASSET_HASHES, KIOSK_ASSET_VERSION } from "../services/kioskAssets";
 
 export const KIOSK_TOKEN_KEY = "hrms_kiosk_device_token";
 export const KIOSK_INFO_KEY = "hrms_kiosk_device_info";
+const KIOSK_PENDING_KEY = "hrms_kiosk_pending_confirmation";
 const MODEL_VERSION = "vladmandic_face_recognition_v1";
 
-const KIOSK_CAMERA_HTML = `
+const kioskCameraHtml = (assetBase: string) => `
 <!DOCTYPE html>
 <html>
 <head>
@@ -45,7 +53,7 @@ const KIOSK_CAMERA_HTML = `
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
     video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js" onerror="this.onerror=null;this.src='https://unpkg.com/@vladmandic/face-api/dist/face-api.js';"></script>
+
 </head>
 <body>
   <video id="webcam" autoplay playsinline muted></video>
@@ -56,8 +64,32 @@ const KIOSK_CAMERA_HTML = `
     let prevNose = null;
     let motionFrames = 0;
     let captured = false;
+    let stopped = false;
+    let detecting = false;
+    const assetBase = ${JSON.stringify(assetBase)};
+    const hashes = ${JSON.stringify(KIOSK_ASSET_HASHES)};
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, options) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const response = await originalFetch(input, { ...options, signal: AbortSignal.timeout(20000) });
+      if (url.startsWith(assetBase)) {
+        const name = url.slice(assetBase.length);
+        if (!response.ok || !hashes[name]) throw new Error('Recognition assets unavailable.');
+        const bytes = await response.clone().arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+        if (hex !== hashes[name]) throw new Error('Recognition asset integrity check failed.');
+      }
+      return response;
+    };
+    const startupTimeout = setTimeout(() => {
+      stopStream();
+      post('ERROR', { message: 'Camera setup timed out. Retry or use Employee Code + PIN.' });
+    }, 45000);
 
     function stopStream() {
+      stopped = true;
+      clearTimeout(startupTimeout);
       if (timer) { clearInterval(timer); timer = null; }
       if (streamRef) {
         streamRef.getTracks().forEach((t) => t.stop());
@@ -76,39 +108,33 @@ const KIOSK_CAMERA_HTML = `
     async function init() {
       try {
         post('STATUS', { message: 'Loading face recognition models...' });
-        const modelBases = [
-          'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
-          'https://unpkg.com/@vladmandic/face-api/model/'
-        ];
-        let loaded = false;
-        for (const base of modelBases) {
-          try {
-            await Promise.all([
-              faceapi.nets.tinyFaceDetector.loadFromUri(base),
-              faceapi.nets.faceLandmark68Net.loadFromUri(base),
-              faceapi.nets.faceRecognitionNet.loadFromUri(base)
-            ]);
-            loaded = true;
-            break;
-          } catch {}
-        }
-        if (!loaded) {
-          post('ERROR', { message: 'Could not load biometric models.' });
-          return;
-        }
+        const scriptResponse = await fetch(assetBase + 'face-api.js');
+        const script = document.createElement('script');
+        script.textContent = await scriptResponse.text();
+        document.head.appendChild(script);
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(assetBase),
+          faceapi.nets.faceLandmark68Net.loadFromUri(assetBase),
+          faceapi.nets.faceRecognitionNet.loadFromUri(assetBase)
+        ]);
+        if (stopped) return;
         streamRef = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        if (stopped) { stopStream(); return; }
         video.srcObject = streamRef;
         await video.play();
+        clearTimeout(startupTimeout);
         post('STATUS', { message: 'Look directly at the camera and blink or move slightly...' });
 
         timer = setInterval(async () => {
-          if (captured || video.readyState < 2) return;
+          if (stopped || detecting || captured || video.readyState < 2) return;
+          detecting = true;
           try {
             const dets = await faceapi
               .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.55 }))
               .withFaceLandmarks()
               .withFaceDescriptors();
 
+            if (stopped || captured) return;
             if (dets.length === 0) {
               prevNose = null;
               motionFrames = 0;
@@ -137,6 +163,7 @@ const KIOSK_CAMERA_HTML = `
             captured = true;
             clearInterval(timer);
             const descriptor = Array.from(det.descriptor);
+            stopStream();
             post('DESCRIPTOR', {
               descriptor,
               face_count: 1,
@@ -144,10 +171,12 @@ const KIOSK_CAMERA_HTML = `
               model_version: '${MODEL_VERSION}'
             });
           } catch (e) {
+            stopStream();
             post('ERROR', { message: e.message || 'Face scan error' });
-          }
+          } finally { detecting = false; }
         }, 450);
       } catch (err) {
+        stopStream();
         post('ERROR', { message: err.message || 'Camera access failed.' });
       }
     }
@@ -180,6 +209,7 @@ export default function KioskScreen() {
   // Camera / Recognition state
   const [cameraStatus, setCameraStatus] = useState("Initializing camera...");
   const [recognizing, setRecognizing] = useState(false);
+  const [cameraSession, setCameraSession] = useState(0);
 
   // PIN Fallback state
   const [empCode, setEmpCode] = useState("");
@@ -190,7 +220,58 @@ export default function KioskScreen() {
   const [confirmation, setConfirmation] = useState<any>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [successData, setSuccessData] = useState<any>(null);
-  const idempotencyKeyRef = useRef<string>("");
+  const submissionRef = useRef(false);
+  const sessionRef = useRef(0);
+  const recognitionRef = useRef<AbortController | null>(null);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const [scanAnimation] = useState(() => new Animated.Value(0));
+
+  const cancelScan = useCallback(() => {
+    sessionRef.current++;
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setRecognizing(false);
+    setPinBusy(false);
+    setScanningQR(false);
+    setMode("idle");
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recognitionRef.current?.abort();
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active" && (mode === "camera" || mode === "pin" || scanningQR)) cancelScan();
+    });
+    return () => subscription.remove();
+  }, [mode, scanningQR, cancelScan]);
+
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    scanAnimation.setValue(0);
+    if (reduceMotion || !["camera", "success"].includes(mode)) return;
+    const animation = mode === "success"
+      ? Animated.timing(scanAnimation, { toValue: 1, duration: 300, useNativeDriver: true })
+      : Animated.loop(Animated.sequence([
+          Animated.timing(scanAnimation, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(scanAnimation, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ]));
+    animation.start();
+    return () => animation.stop();
+  }, [mode, reduceMotion, scanAnimation]);
 
   // Admin Exit Modal
   const [exitModalOpen, setExitModalOpen] = useState(false);
@@ -202,14 +283,14 @@ export default function KioskScreen() {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (mode === "camera" || mode === "pin") {
-        setMode("idle");
+        cancelScan();
         setErrorMsg("");
         return true;
       }
       return Boolean(kioskToken);
     });
     return () => sub.remove();
-  }, [mode, kioskToken]);
+  }, [mode, kioskToken, cancelScan]);
 
   // Live clock synced to server time
   useEffect(() => {
@@ -237,8 +318,9 @@ export default function KioskScreen() {
         await SecureStore.deleteItemAsync(KIOSK_INFO_KEY);
         setKioskToken(null);
         setKioskInfo(null);
-        setMode("pair");
-        setErrorMsg("Kiosk credentials were revoked or deactivated.");
+        const pending = await SecureStore.getItemAsync(KIOSK_PENDING_KEY);
+        setMode(pending ? "confirm" : "pair");
+        setErrorMsg(pending ? "Kiosk credentials were revoked. Ask your administrator to reconcile the saved attendance request." : "Kiosk credentials were revoked or deactivated.");
         return false;
       }
       setConnected(false);
@@ -259,7 +341,19 @@ export default function KioskScreen() {
         try { setKioskInfo(JSON.parse(storedInfo)); } catch {}
       }
       const ok = await syncKioskStatus(storedToken);
-      if (ok) setMode("idle");
+      if (ok) {
+        const pending = await SecureStore.getItemAsync(KIOSK_PENDING_KEY);
+        if (pending) {
+          try {
+            setConfirmation(JSON.parse(pending));
+            setMode("confirm");
+            setErrorMsg("An earlier attendance result needs checking. Tap Retry.");
+          } catch {
+            setMode("confirm");
+            setErrorMsg("Saved attendance recovery data is unreadable. Contact your administrator.");
+          }
+        } else setMode("idle");
+      }
     })();
   }, [syncKioskStatus]);
 
@@ -311,117 +405,132 @@ export default function KioskScreen() {
     }
   };
 
+  const ensureCameraPermission = async () => {
+    const result = permission?.granted ? permission : await requestPermission();
+    if (result.granted) return true;
+    Alert.alert("Camera Permission", "Allow camera access to scan faces or pairing QR codes.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Open Settings", onPress: () => void Linking.openSettings() },
+    ]);
+    return false;
+  };
+
   const openCameraScan = async () => {
     setErrorMsg("");
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        Alert.alert("Camera Permission", "Camera access is required for face recognition.");
-        return;
-      }
-    }
-    setCameraStatus("Starting camera...");
+    if (!(await ensureCameraPermission())) return;
+    sessionRef.current++;
+    setCameraSession(sessionRef.current);
+    recognitionRef.current = new AbortController();
+    setCameraStatus("Preparing camera…");
     setMode("camera");
   };
 
-  const handleWebViewMessage = async (event: any) => {
-    if (recognizing || !kioskToken) return;
-    try {
-      const msg = JSON.parse(event.nativeEvent.data);
-      if (msg.type === "STATUS") {
-        setCameraStatus(msg.message);
-      } else if (msg.type === "ERROR") {
-        setErrorMsg(msg.message);
-        setMode("idle");
-      } else if (msg.type === "DESCRIPTOR") {
-        setRecognizing(true);
-        setCameraStatus("Matching face...");
-        try {
-          const res = await api.post(
-            "/v1/attendance/kiosk/recognize",
-            {
-              descriptor: msg.descriptor,
-              model_version: msg.model_version,
-              face_count: msg.face_count,
-              liveness_verified: msg.liveness_verified,
-            },
-            { headers: { "X-Kiosk-Token": kioskToken } }
-          );
-          await autoConfirmProposal(res.data);
-        } catch (err: any) {
-          setErrorMsg(err?.response?.data?.error || "Face not recognized. Please adjust your position or use Employee Code + PIN.");
-          setMode("idle");
-        } finally {
-          setRecognizing(false);
-        }
+  const handleWebViewMessage = async (event: any, scanSession: number) => {
+    if (scanSession !== sessionRef.current || recognizing || !kioskToken) return;
+    let msg;
+    try { msg = JSON.parse(event.nativeEvent.data); } catch { return; }
+    if (msg.type === "STATUS") setCameraStatus(msg.message);
+    else if (msg.type === "ERROR") {
+      cancelScan();
+      setErrorMsg(msg.message);
+    } else if (msg.type === "DESCRIPTOR") {
+      // Close this scan to subsequent descriptor messages synchronously.
+      const session = ++sessionRef.current;
+      setRecognizing(true);
+      setCameraStatus("Matching face…");
+      try {
+        const res = await api.post("/v1/attendance/kiosk/recognize", {
+          descriptor: msg.descriptor, model_version: msg.model_version,
+          face_count: msg.face_count, liveness_verified: msg.liveness_verified,
+        }, { headers: { "X-Kiosk-Token": kioskToken }, signal: recognitionRef.current?.signal });
+        if (session !== sessionRef.current || !mountedRef.current) return;
+        recognitionRef.current = null;
+        await autoConfirmProposal(res.data);
+      } catch (err: any) {
+        if (session !== sessionRef.current || !mountedRef.current) return;
+        cancelScan();
+        setErrorMsg(err?.response?.data?.error || "Face not recognized. Retry or use Employee Code + PIN.");
+      } finally {
+        if (session === sessionRef.current && mountedRef.current) setRecognizing(false);
       }
-    } catch {}
+    }
   };
 
   const handlePinVerify = async () => {
-    if (!kioskToken || !empCode.trim() || pin.length !== 4) {
-      setErrorMsg("Enter Employee Code and 4-digit PIN.");
-      return;
-    }
+    if (pinBusy || !kioskToken || !empCode.trim() || pin.length !== 4) return;
+    const session = ++sessionRef.current;
+    recognitionRef.current?.abort();
+    recognitionRef.current = new AbortController();
     setPinBusy(true);
     setErrorMsg("");
     try {
-      const res = await api.post(
-        "/v1/attendance/kiosk/verify-pin",
+      const res = await api.post("/v1/attendance/kiosk/verify-pin",
         { employee_code: empCode.trim(), pin },
-        { headers: { "X-Kiosk-Token": kioskToken } }
-      );
+        { headers: { "X-Kiosk-Token": kioskToken }, signal: recognitionRef.current.signal });
+      if (session !== sessionRef.current || !mountedRef.current) return;
+      recognitionRef.current = null;
       setEmpCode("");
       setPin("");
       await autoConfirmProposal(res.data);
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.error || "Invalid employee code or PIN.");
+      if (session === sessionRef.current && mountedRef.current) setErrorMsg(err?.response?.data?.error || "Could not verify employee code and PIN.");
     } finally {
-      setPinBusy(false);
+      if (session === sessionRef.current && mountedRef.current) setPinBusy(false);
     }
   };
 
   const autoConfirmProposal = async (proposal: any) => {
-    if (!kioskToken || !proposal?.transaction_id) return;
-    const idempotencyKey = `${proposal.transaction_id}-${Date.now()}`;
-    idempotencyKeyRef.current = idempotencyKey;
+    if (!kioskToken || !proposal?.transaction_id || submissionRef.current) return;
+    submissionRef.current = true;
     setConfirmation(proposal);
     setSuccessData(null);
     setConfirmBusy(true);
     setErrorMsg("");
     setMode("confirm");
-
     try {
-      const res = await api.post(
-        "/v1/attendance/kiosk/confirm",
-        {
-          transaction_id: proposal.transaction_id,
-          idempotency_key: idempotencyKey,
-        },
-        {
-          headers: {
-            "X-Kiosk-Token": kioskToken,
-            "X-Idempotency-Key": idempotencyKey,
-          },
-        }
-      );
+      // Save before sending so app restarts can recover the same transaction.
+      await SecureStore.setItemAsync(KIOSK_PENDING_KEY, JSON.stringify(proposal));
+      const res = await api.post("/v1/attendance/kiosk/confirm", {
+        transaction_id: proposal.transaction_id,
+        idempotency_key: proposal.transaction_id,
+      }, { headers: {
+        "X-Kiosk-Token": kioskToken,
+        "X-Idempotency-Key": proposal.transaction_id,
+      } });
+      if (!res.data.id) throw new Error("Attendance result is incomplete.");
+      await SecureStore.deleteItemAsync(KIOSK_PENDING_KEY);
+      if (!mountedRef.current) return;
       setSuccessData({
         employeeName: proposal.employee?.name,
         action: res.data.action === "punch_out" ? "Punch Out Successful" : "Punch In Successful",
-        serverTime: res.data.server_time || proposal.server_time || new Date().toISOString(),
+        serverTime: res.data.server_time,
       });
-      setTimeout(() => {
+      setMode("success");
+      successTimerRef.current = setTimeout(() => {
         setConfirmation(null);
         setSuccessData(null);
         setMode("idle");
       }, 3000);
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.error || "Could not confirm punch. Please scan again.");
-      setConfirmation(null);
-      setSuccessData(null);
-      setMode("idle");
+      if (!mountedRef.current) return;
+      const status = err?.response?.status;
+      const unresolved = err?.response?.data?.code === "KIOSK_OUTCOME_UNKNOWN";
+      if ([400, 403, 404, 409].includes(status) && !unresolved) {
+        try {
+          await SecureStore.deleteItemAsync(KIOSK_PENDING_KEY);
+          setConfirmation(null);
+          setMode("idle");
+        } catch {
+          setErrorMsg("Could not clear the saved attendance request. Tap Retry.");
+          return;
+        }
+        setErrorMsg(err.response?.data?.error || "Attendance was not saved. Please scan again.");
+      } else {
+        setErrorMsg(unresolved ? err.response.data.error : "Attendance result is uncertain. Tap Retry to check the same request.");
+      }
     } finally {
-      setConfirmBusy(false);
+      submissionRef.current = false;
+      if (mountedRef.current) setConfirmBusy(false);
     }
   };
 
@@ -489,8 +598,7 @@ export default function KioskScreen() {
             <TouchableOpacity
               style={styles.primaryBtn}
               onPress={async () => {
-                if (!permission?.granted) await requestPermission();
-                setScanningQR(true);
+                if (await ensureCameraPermission()) setScanningQR(true);
               }}
             >
               <QrCode size={18} color="#fff" />
@@ -525,20 +633,23 @@ export default function KioskScreen() {
     return (
       <SafeAreaView style={styles.cameraScreen}>
         <WebView
-          source={{ html: KIOSK_CAMERA_HTML, baseUrl: "https://localhost" }}
+          source={{ html: kioskCameraHtml(new URL(api.defaults.baseURL!).origin + "/kiosk-assets/" + KIOSK_ASSET_VERSION + "/"), baseUrl: new URL(api.defaults.baseURL!).origin }}
           style={{ flex: 1, backgroundColor: "#000" }}
           mediaPlaybackRequiresUserAction={false}
           allowsInlineMediaPlayback
           javaScriptEnabled
-          originWhitelist={["*"]}
-          onPermissionRequest={(event: any) => {
-            event.grant(event.resources);
-          }}
-          onMessage={handleWebViewMessage}
+          originWhitelist={[new URL(api.defaults.baseURL!).origin]}
+          onShouldStartLoadWithRequest={(request) => request.url === "about:blank" || request.url.startsWith(new URL(api.defaults.baseURL!).origin + "/")}
+          onError={() => { cancelScan(); setErrorMsg("Camera could not load. Retry or use Employee Code + PIN."); }}
+          onMessage={(event) => void handleWebViewMessage(event, cameraSession)}
         />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          opacity: reduceMotion ? 1 : scanAnimation.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
+        }]}>
+          <CameraViewOverlay message={cameraStatus} status="loading" />
+        </Animated.View>
         <View style={styles.cameraOverlay}>
-          <Text style={styles.cameraStatusText}>{cameraStatus}</Text>
-          <TouchableOpacity style={styles.cancelScanBtn} onPress={() => setMode("idle")}>
+          <TouchableOpacity style={styles.cancelScanBtn} onPress={cancelScan}>
             <X size={18} color="#fff" />
             <Text style={styles.cancelScanText}>Cancel</Text>
           </TouchableOpacity>
@@ -578,7 +689,7 @@ export default function KioskScreen() {
           >
             <Text style={styles.primaryBtnText}>{pinBusy ? "Verifying..." : "Verify & Continue"}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => { setErrorMsg(""); setMode("idle"); }}>
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => { setErrorMsg(""); cancelScan(); }}>
             <Text style={styles.secondaryBtnText}>Back</Text>
           </TouchableOpacity>
         </View>
@@ -586,36 +697,34 @@ export default function KioskScreen() {
     );
   }
 
-  if (mode === "confirm" && confirmation) {
-    const isPunchOut = confirmation.detected_action === "punch_out";
+  if (mode === "confirm") {
+    const isPunchOut = confirmation?.detected_action === "punch_out";
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.card}>
           <Text style={[styles.actionBadge, isPunchOut ? styles.badgeOut : styles.badgeIn]}>
             {isPunchOut ? "PUNCH OUT" : "PUNCH IN"}
           </Text>
-          <Text style={styles.title}>{confirmation.employee?.name}</Text>
+          <Text style={styles.title}>{confirmation?.employee?.name}</Text>
           <Text style={styles.subtitle}>
-            ID: {confirmation.employee?.employee_code} · {confirmation.employee?.site_name}
+            ID: {confirmation?.employee?.employee_code} · {confirmation?.employee?.site_name}
           </Text>
           <Text style={styles.timeText}>
-            {formatTime(successData?.serverTime || confirmation.server_time)}
+            {formatTime(successData?.serverTime || confirmation?.server_time)}
           </Text>
-          <View style={{ alignItems: "center", justifyContent: "center", gap: 8, marginTop: 12 }}>
-            {confirmBusy || !successData ? (
-              <>
-                <ActivityIndicator size="small" color={isPunchOut ? "#D97706" : "#059669"} />
-                <Text style={styles.subtitle}>Saving attendance...</Text>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 size={44} color="#059669" />
-                <Text style={[styles.title, { color: "#059669", fontSize: 17 }]}>
-                  {successData.action}
-                </Text>
-              </>
-            )}
-          </View>
+          {confirmBusy ? (
+            <View accessible accessibilityLabel="Saving attendance">
+              {!reduceMotion && <ActivityIndicator size="large" color="#2457D6" />}
+              <Text style={styles.subtitle}>Saving attendance…</Text>
+            </View>
+          ) : (
+            <>
+              <Text accessibilityRole="alert" style={styles.errorText}>{errorMsg}</Text>
+              {confirmation && <TouchableOpacity style={styles.primaryBtn} onPress={() => void autoConfirmProposal(confirmation)}>
+                <Text style={styles.primaryBtnText}>Retry attendance confirmation</Text>
+              </TouchableOpacity>}
+            </>
+          )}
         </View>
       </SafeAreaView>
     );
@@ -624,7 +733,9 @@ export default function KioskScreen() {
   if (mode === "success" && successData) {
     return (
       <SafeAreaView style={[styles.centerContainer, { backgroundColor: "#ECFDF3" }]}>
-        <CheckCircle2 size={72} color="#027A48" />
+        <Animated.View style={{ transform: [{ scale: reduceMotion ? 1 : scanAnimation.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }) }] }}>
+          <CheckCircle2 size={72} color="#027A48" />
+        </Animated.View>
         <Text style={[styles.title, { color: "#027A48", marginTop: 16 }]}>{successData.action}</Text>
         <Text style={styles.subtitle}>{successData.employeeName}</Text>
         <Text style={styles.timeText}>{formatTime(successData.serverTime)}</Text>
@@ -671,7 +782,7 @@ export default function KioskScreen() {
         </TouchableOpacity>
       </View>
 
-      <Modal visible={exitModalOpen} transparent animationType="fade">
+      <Modal visible={exitModalOpen} transparent animationType="fade" onRequestClose={() => setExitModalOpen(false)}>
         <View style={styles.modalBg}>
           <View style={styles.card}>
             <LogOut size={28} color="#344054" />
