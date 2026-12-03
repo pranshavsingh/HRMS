@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import attendanceRepository from "../repositories/attendance.repository.js";
+import attendanceRepository, { isStaleOpenAttendance } from "../repositories/attendance.repository.js";
 import accountsRepository from "../repositories/accounts.repository.js";
 import { realtimeManager } from "../utils/realtime.js";
 import auditService from "./audit.service.js";
@@ -436,7 +436,11 @@ export const attendanceService = {
       overtime_minutes: activeRow.overtime_minutes || 0,
     } : {};
 
-    if (latest?.punch_out_status === "pending") {
+    const isPendingActivePunchOut =
+      latest?.punch_out_status === "pending" &&
+      !(latest.punch_out_time == null && isStaleOpenAttendance(latest));
+
+    if (isPendingActivePunchOut) {
       return {
         is_punched_in: false,
         is_punch_out_pending: true,
@@ -532,20 +536,30 @@ export const attendanceService = {
           throw new AppError(`You cannot punch in today as you are on approved leave. You can punch in after ${lastDate}`, 400);
         }
 
-        // 3. Check latest attendance for pending punch-out under lock
+        // 3. Check latest attendance for pending punch-out under lock (ignore stale prior-day missed punch-outs)
         const latest = await db.get(
-          "SELECT punch_out_status FROM attendance_attendance WHERE user_id=? ORDER BY date DESC, punch_in_time DESC LIMIT 1",
+          "SELECT id, punch_in_time, punch_out_time, punch_out_status FROM attendance_attendance WHERE user_id=? ORDER BY date DESC, punch_in_time DESC LIMIT 1",
           [userId],
           tx
         );
-        if (latest && latest.punch_out_status === "pending") {
+        if (latest && latest.punch_out_status === "pending" && !(latest.punch_out_time == null && isStaleOpenAttendance(latest))) {
           throw new AppError("Cannot punch in while punch out is pending approval", 400);
         }
 
-        // 4. Check for existing open attendance under serialized user lock
-        const open = await attendanceRepository.findOpenAttendance(userId, tx, false);
+        // 4. Check for existing open attendance under serialized user lock; auto-flag stale (>16h) sessions for regularization
+        const open = await attendanceRepository.findOpenAttendance(userId, tx, false, { includeStale: true });
         if (open) {
-          throw new AppError("Already punched in", 400);
+          if (isStaleOpenAttendance(open)) {
+            if (open.punch_out_status !== "pending") {
+              await attendanceRepository.updateAttendance(open.id, {
+                punch_out_status: "pending",
+                status: "pending",
+                is_outside_location: 1,
+              }, tx);
+            }
+          } else {
+            throw new AppError("Already punched in", 400);
+          }
         }
 
         const punchInOutside = kioskCtx?.skipGeofence ? false : await isOutsideAllottedArea(userId, latitude, longitude, tx);
@@ -723,14 +737,28 @@ export const attendanceService = {
               locationProvider: telemetryMeta?.locationProvider,
             });
 
-        // 2. Locate open attendance record
-        const att = await attendanceRepository.findOpenAttendance(userId, tx, false);
+        // 2. Locate open attendance record (reject stale >16h sessions so next-day punch-out cannot close yesterday's shift)
+        const att = await attendanceRepository.findOpenAttendance(userId, tx, false, { includeStale: true });
         if (!att) {
           throw new AppError("Punch in first", 400);
         }
+        const now = new Date();
+        if (isStaleOpenAttendance(att, now)) {
+          if (att.punch_out_status !== "pending") {
+            await attendanceRepository.updateAttendance(att.id, {
+              punch_out_status: "pending",
+              status: "pending",
+              is_outside_location: 1,
+            }, tx);
+          }
+          const missedDate = getYYYYMMDD(att.work_date || att.date) || "a previous day";
+          throw new AppError(
+            `Your punch-in from ${missedDate} was not punched out and is over 16 hours old. Please regularize it in History.`,
+            400
+          );
+        }
 
         const punchOutOutside = kioskCtx?.skipGeofence ? false : await isOutsideAllottedArea(userId, latitude, longitude, tx);
-        const now = new Date();
         const outEval = await shiftAttendanceService.evaluatePunchOut(att, now, tx);
 
         let reviewers = [];

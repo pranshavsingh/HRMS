@@ -138,8 +138,8 @@ export function initCron() {
   const cronOptions = { timezone: cronTimezone };
   logger.info("Initializing scheduled background cron jobs with distributed locking (timezone=%s)...", cronTimezone);
 
-  // Job 1: Auto-flag open attendance cards older than 16 hours for review daily at 11:59 PM
-  cron.schedule("59 23 * * *", async () => {
+  // Job 1: Auto-flag open attendance cards older than 16 hours for review hourly
+  cron.schedule("0 * * * *", async () => {
     await runWithLock("attendance_cleanup", 600, async () => {
       logger.info("CRON: Executing unclosed attendance cleanup (16-hour threshold)...");
       // Flag abandoned sessions open for > 16 hours as pending review without auto-approving or fabricating NOW() timestamps

@@ -11,14 +11,29 @@ function getCompanyLocalDateString(date = new Date()) {
   }).format(date);
 }
 
+export const STALE_OPEN_SESSION_HOURS = 16;
+
+export function isStaleOpenAttendance(att, now = new Date()) {
+  if (!att?.punch_in_time) return false;
+  const raw = att.punch_in_time;
+  const parsed = raw instanceof Date
+    ? raw
+    : new Date(typeof raw === "string" && !raw.includes("T") && !raw.includes("Z") ? `${raw.replace(" ", "T")}Z` : raw);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return now.getTime() - parsed.getTime() >= STALE_OPEN_SESSION_HOURS * 60 * 60 * 1000;
+}
+
 export const attendanceRepository = {
-  async findOpenAttendance(userId, tx = null, forUpdate = false) {
+  async findOpenAttendance(userId, tx = null, forUpdate = false, { includeStale = false } = {}) {
     const lockClause = forUpdate ? " FOR UPDATE" : "";
-    return db.get(
+    const row = await db.get(
       `SELECT * FROM attendance_attendance WHERE user_id=? AND punch_out_time IS NULL AND punch_in_status NOT IN ('rejected', 'leave') AND status <> 'leave' ORDER BY punch_in_time DESC LIMIT 1${lockClause}`,
       [userId],
       tx
     );
+    if (!row) return null;
+    if (!includeStale && isStaleOpenAttendance(row)) return null;
+    return row;
   },
 
   async findLatestAttendance(userId, tx = null) {
