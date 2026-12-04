@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { SkeletonList } from "../components/Skeleton";
 import { useRouter } from "expo-router";
 import {
   Bell,
@@ -299,8 +300,8 @@ export default function NotificationsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#2457D6" />
+        <View style={{ padding: 16 }}>
+          <SkeletonList count={5} hasAvatar lines={2} />
         </View>
       ) : error ? (
         <View style={styles.centerBox}>

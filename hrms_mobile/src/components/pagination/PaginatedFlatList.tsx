@@ -1,5 +1,6 @@
 import React from "react";
-import { FlatList, FlatListProps, RefreshControl, StyleSheet, View } from "react-native";
+import { FlatList, FlatListProps, RefreshControl, View } from "react-native";
+import { SkeletonList } from "../Skeleton";
 import ListEmptyState from "./ListEmptyState";
 import ListErrorState from "./ListErrorState";
 import ListFooterLoader from "./ListFooterLoader";
@@ -16,6 +17,7 @@ interface PaginatedFlatListProps<T> extends Omit<FlatListProps<T>, "data" | "ref
   onRetry?: () => void;
   emptyTitle?: string;
   emptySubtitle?: string;
+  renderLoading?: () => React.ReactNode;
 }
 
 export default function PaginatedFlatList<T>({
@@ -30,14 +32,13 @@ export default function PaginatedFlatList<T>({
   onRetry,
   emptyTitle,
   emptySubtitle,
+  renderLoading,
   contentContainerStyle,
   ...rest
 }: PaginatedFlatListProps<T>) {
   const renderSkeleton = () => (
-    <View style={styles.skeletonWrap}>
-      {[0, 1, 2, 3].map((i) => (
-        <View key={i} style={styles.skeletonCard} />
-      ))}
+    <View style={{ paddingTop: 6 }}>
+      {renderLoading ? renderLoading() : <SkeletonList count={4} hasAvatar lines={2} />}
     </View>
   );
 
@@ -76,15 +77,3 @@ export default function PaginatedFlatList<T>({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  skeletonWrap: {
-    gap: 10,
-    marginTop: 8,
-  },
-  skeletonCard: {
-    height: 82,
-    borderRadius: 14,
-    backgroundColor: "#E8EEF7",
-  },
-});

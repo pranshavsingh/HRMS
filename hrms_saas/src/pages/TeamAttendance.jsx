@@ -1,3 +1,6 @@
+import PageError from "../components/common/PageError";
+import { monthDates } from "../utils/calendarDates";
+import { LoadingValue, LoadingRows } from "../components/common/PageLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -10,7 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import LocationDisplay from "../components/common/LocationDisplay";
 import { formatShortDate } from "../utils/date";
@@ -151,6 +154,7 @@ export default function TeamAttendance() {
   )}-${String(today.getDate()).padStart(2, "0")}`;
 
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState(emptyData);
   const [month, setMonth] = useState(defaultMonth);
@@ -190,6 +194,7 @@ export default function TeamAttendance() {
   }, [querySiteId]);
 
   const fetchAttendance = useCallback(async (showLoader = true, overrideEmployeeId = null) => {
+    setPageError("");
     const currentReqId = ++requestIdRef.current;
     if (showLoader) {
       setLoading(true);
@@ -226,6 +231,7 @@ export default function TeamAttendance() {
         selected_employee_detail: res.data?.selected_employee_detail || null,
       });
     } catch (err) {
+      setPageError("Unable to load team attendance. Please try again.");
       if (currentReqId !== requestIdRef.current) return;
       console.error("Team attendance fetch error:", err.response?.data || err.message);
 
@@ -355,16 +361,10 @@ export default function TeamAttendance() {
     );
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchAttendance()} />
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1d4ed8_45%,#0f766e_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.12),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(45,212,191,0.18),_transparent_34%)]" />
@@ -477,7 +477,7 @@ export default function TeamAttendance() {
               <thead className="bg-slate-50 uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 text-left font-semibold">Emp</th>
-                  {data.register_dates.map((day) => (
+                  {(loading ? monthDates(month) : data.register_dates).map((day) => (
                     <th
                       key={day.date}
                       className={`min-w-[72px] px-2 py-3 text-center font-semibold ${
@@ -498,6 +498,7 @@ export default function TeamAttendance() {
                 </tr>
               </thead>
               <tbody>
+<LoadingRows loading={loading} columns={monthDates(month).length + 8} cellClassName="px-6 py-4">
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td
@@ -572,7 +573,8 @@ export default function TeamAttendance() {
                     </tr>
                   ))
                 )}
-              </tbody>
+              
+</LoadingRows></tbody>
             </table>
           </div>
           <Pagination {...pagination} itemLabel="employees" />
@@ -659,6 +661,7 @@ export default function TeamAttendance() {
                     </tr>
                   </thead>
                   <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                     {data.selected_employee_detail.monthly_breakdown.map((item) => (
                       <tr key={item.month} className="border-t border-slate-100">
                         <td className="px-4 py-3 font-medium text-slate-900">{item.month}</td>
@@ -668,7 +671,8 @@ export default function TeamAttendance() {
                         <td className="px-4 py-3 text-slate-700">{item.shortfall_days}</td>
                       </tr>
                     ))}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             </section>
@@ -694,6 +698,7 @@ export default function TeamAttendance() {
                     </tr>
                   </thead>
                   <tbody>
+<LoadingRows loading={loading} columns={7} cellClassName="px-6 py-4">
                     {/* BUG-TA07: Clear empty state message spanning all columns when employee has zero attendance records */}
                     {data.selected_employee_detail.history.length === 0 ? (
                       <tr>
@@ -742,7 +747,8 @@ export default function TeamAttendance() {
                         </tr>
                       ))
                     )}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             </section>
@@ -876,7 +882,7 @@ function HeroTile({ label, value }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur-sm">
       <div className="text-xs uppercase tracking-wide text-cyan-100">{label}</div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -885,7 +891,7 @@ function MetricCard({ title, value, subtitle }) {
   return (
     <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
       <p className="text-sm text-slate-500">{title}</p>
-      <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+      <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
       <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
     </div>
   );

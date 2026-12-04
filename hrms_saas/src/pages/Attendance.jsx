@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import { Skeleton, SkeletonRegion } from "../components/common/Skeleton";
 import LocationDisplay from "../components/common/LocationDisplay";
 import { acquireBestGpsPosition } from "../services/locationService";
 import { evaluateFaceDetections, FACE_VALIDATION_CONFIG } from "../utils/faceValidation";
@@ -907,9 +908,12 @@ export default function Attendance() {
               </div>
 
               {activeLoading ? (
-                <div className="py-8 text-center text-slate-500 text-sm">
-                  Loading attendance status...
-                </div>
+                <SkeletonRegion label="Loading attendance status..." className="mt-6 space-y-4">
+                  <div className="flex w-full items-center justify-between rounded-2xl bg-emerald-600 px-5 py-4 text-left text-white">
+                    <div><Skeleton theme="dark" className="h-6 w-24" /><Skeleton theme="dark" className="mt-1 h-5 w-40" /></div>
+                    <Skeleton theme="dark" className="h-5 w-5" />
+                  </div>
+                </SkeletonRegion>
               ) : statusError ? (
                 <div className="mt-6 flex flex-col items-center justify-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700">
                   <XCircle size={32} />

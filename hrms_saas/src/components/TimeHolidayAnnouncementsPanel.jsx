@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useRealtime } from "../context/RealtimeContext";
 import { timeHolidaysApi } from "../api/time-holidays.api";
+
 import { companyDateTimeInputToIso, formatDateTime } from "../utils/date";
 
 const STATUS_STYLES = {
@@ -263,17 +264,18 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
         </div>
       )}
 
-      {loading ? (
-        <div className="holiday-empty" role="status">Loading time-based holiday announcements…</div>
-      ) : announcements.length === 0 ? (
+      {!loading && announcements.length === 0 ? (
         <div className="holiday-empty">No time-based holiday announcements found.</div>
       ) : (
         <div style={{ display: "grid", gap: 12, marginTop: 14 }}>
-          {announcements.map((item) => {
+          {(loading ? Array.from({ length: 3 }, (_, id) => ({ id, title: "Holiday announcement", status: "published", reason: "Announcement details" })) : announcements).map((item) => {
             const st = STATUS_STYLES[item.status] || STATUS_STYLES.draft;
             return (
               <article
                 key={item.id}
+                inert={loading || undefined}
+                aria-hidden={loading || undefined}
+                data-skeleton={loading || undefined}
                 style={{
                   border: "1px solid #e4e7ec",
                   borderRadius: 12,
@@ -545,13 +547,11 @@ export default function TimeHolidayAnnouncementsPanel({ canManage }) {
               <button type="button" aria-label="Close" onClick={() => setAuditTarget(null)}><X size={19} /></button>
             </header>
             <div style={{ maxHeight: 340, overflowY: "auto", padding: "8px 0", display: "grid", gap: 8 }}>
-              {auditLoading ? (
-                <div className="holiday-empty">Loading audit history…</div>
-              ) : auditRows.length === 0 ? (
+              {!auditLoading && auditRows.length === 0 ? (
                 <div className="holiday-empty">No audit records found.</div>
               ) : (
-                auditRows.map((row) => (
-                  <div key={row.id} style={{ border: "1px solid #e4e7ec", borderRadius: 8, padding: 10, fontSize: 12 }}>
+                (auditLoading ? Array.from({ length: 3 }, (_, id) => ({ id, action: "Updated", username: "Staff member" })) : auditRows).map((row) => (
+                  <div key={row.id} data-skeleton={auditLoading || undefined} aria-hidden={auditLoading || undefined} style={{ border: "1px solid #e4e7ec", borderRadius: 8, padding: 10, fontSize: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
                       <span>{row.action}</span>
                       <span>{formatDateTime(row.created_at)}</span>

@@ -1,3 +1,4 @@
+import { LoadingRows } from "../components/common/PageLoading";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatShortDate, getCompanyLocalDate, getCompanyWeekRange } from "../utils/date";
@@ -24,7 +25,7 @@ import {
   Coffee,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+import { Skeleton } from "../components/common/Skeleton";
 import { shiftsApi } from "../api/shifts.api";
 import API from "../api/axios";
 import SearchableEmployeeSelect from "../components/common/SearchableEmployeeSelect";
@@ -96,6 +97,7 @@ export default function Roster() {
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Synchronize activeTab when searchParams change externally
   useEffect(() => {
@@ -211,9 +213,10 @@ export default function Roster() {
   }, [currentDate, viewMode]);
 
   // Load calendar
-  const loadCalendar = useCallback(async () => {
+  const loadCalendar = useCallback(async (showLoader = true) => {
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
+      else setRefreshing(true);
       const params = {
         startDate: dateRange.startDate,
         endDate: dateRange.endDate,
@@ -229,14 +232,16 @@ export default function Roster() {
     } catch (err) {
       popup?.showPopup(err?.response?.data?.error || "Failed to load calendar", "error");
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
+      setRefreshing(false);
     }
   }, [dateRange.endDate, dateRange.startDate, isAdminOrHr, popup, querySiteId]);
 
   // Load assignments
-  const loadAssignments = useCallback(async () => {
+  const loadAssignments = useCallback(async (showLoader = true) => {
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
+      else setRefreshing(true);
       const params = { limit: 100 };
       if (querySiteId) params.site_id = querySiteId;
       if (assignFilterStatus !== "all") params.status = assignFilterStatus;
@@ -245,20 +250,23 @@ export default function Roster() {
     } catch (err) {
       popup?.showPopup(err?.response?.data?.error || "Failed to load assignments", "error");
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
+      setRefreshing(false);
     }
   }, [assignFilterStatus, popup, querySiteId]);
 
   // Load rotations
-  const loadRotations = useCallback(async () => {
+  const loadRotations = useCallback(async (showLoader = true) => {
     try {
-      setLoading(true);
+      if (showLoader) setLoading(true);
+      else setRefreshing(true);
       const data = await shiftsApi.listRotations();
       setRotations(data || []);
     } catch (err) {
       popup?.showPopup(err?.response?.data?.error || "Failed to load rotations", "error");
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
+      setRefreshing(false);
     }
   }, [popup]);
 
@@ -337,9 +345,9 @@ export default function Roster() {
 
   const handleRealtimeUpdate = useCallback(() => {
     const tab = activeTabRef.current;
-    if (tab === "calendar") loadCalendar();
-    else if (tab === "assignments") loadAssignments();
-    else if (tab === "rotations") loadRotations();
+    if (tab === "calendar") loadCalendar(false);
+    else if (tab === "assignments") loadAssignments(false);
+    else if (tab === "rotations") loadRotations(false);
     else if (tab === "my-schedule") loadMyRoster();
   }, [loadAssignments, loadCalendar, loadMyRoster, loadRotations]);
 
@@ -675,7 +683,7 @@ export default function Roster() {
   };
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
       <div className="space-y-6 roster-page">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gray-900 border border-gray-800 p-6 rounded-xl">
@@ -929,10 +937,8 @@ export default function Roster() {
             </div>
 
             {/* Calendar Grid Matrix */}
-            {loading ? (
-              <div className="p-12 flex justify-center"><Loader /></div>
-            ) : calendarData && calendarData.employees?.length > 0 ? (
-              filteredEmployees.length > 0 ? (
+            {loading || (calendarData && calendarData.employees?.length > 0) ? (
+              loading || filteredEmployees.length > 0 ? (
                 <div className="overflow-x-auto bg-gray-900 border border-gray-800 rounded-xl shadow-lg">
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -947,7 +953,7 @@ export default function Roster() {
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-800 text-xs">
+                    <tbody className="divide-y divide-gray-800 text-xs"><LoadingRows loading={loading} columns={visibleDates.length + 1} cellClassName="p-4">
                       {filteredEmployees.map((emp) => (
                         <tr key={emp.user_id} className="hover:bg-gray-800/40 transition">
                           <td className="p-4 font-medium text-white sticky left-0 bg-gray-900 z-10 border-r border-gray-800">
@@ -989,7 +995,7 @@ export default function Roster() {
                           })}
                         </tr>
                       ))}
-                    </tbody>
+                    </LoadingRows></tbody>
                   </table>
                 </div>
               ) : (
@@ -1074,11 +1080,7 @@ export default function Roster() {
             </div>
 
             {/* BUG-RS09: Explicit loading state prevents empty-state flash */}
-            {loading ? (
-              <div className="p-12 flex justify-center bg-gray-900 border border-gray-800 rounded-xl">
-                <Loader />
-              </div>
-            ) : (
+            {(
               <div className="overflow-x-auto bg-gray-900 border border-gray-800 rounded-xl">
                 <table className="w-full text-left text-xs text-gray-300">
                   <thead className="bg-gray-950/60 text-gray-400 font-semibold border-b border-gray-800">
@@ -1092,7 +1094,7 @@ export default function Roster() {
                       <th className="p-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-800">
+                  <tbody className="divide-y divide-gray-800"><LoadingRows loading={loading} columns={7} cellClassName="p-4">
                     {filteredAssignments.length > 0 ? (
                       filteredAssignments.map((a) => (
                         <tr key={a.id} className="hover:bg-gray-800/40">
@@ -1164,7 +1166,7 @@ export default function Roster() {
                         <td colSpan={7} className="p-8 text-center text-gray-500">No shift assignments registered yet.</td>
                       </tr>
                     )}
-                  </tbody>
+                  </LoadingRows></tbody>
                 </table>
               </div>
             )}
@@ -1185,14 +1187,10 @@ export default function Roster() {
             </div>
 
             {/* BUG-RS09: Explicit loading state */}
-            {loading ? (
-              <div className="p-12 flex justify-center bg-gray-900 border border-gray-800 rounded-xl">
-                <Loader />
-              </div>
-            ) : (
+            {(
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {rotations.map((r) => (
-                  <div key={r.id} className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-3">
+                {(loading ? Array.from({ length: 6 }, (_, id) => ({ id, name: "Rotation pattern", code: "CODE", status: "published", cycle_length_days: 7, step_count: 1, enrolled_count: 1 })) : rotations).map((r) => (
+                  <div key={r.id} data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined} className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-3">
                     <div className="flex justify-between items-start">
                       <div>
                         <h3 className="text-white font-bold text-base">{r.name}</h3>
@@ -1262,11 +1260,7 @@ export default function Roster() {
         {activeTab === "my-schedule" && (
           <div className="space-y-6">
             {/* BUG-RS09: Loading guard prevents flashing empty state */}
-            {loading ? (
-              <div className="p-16 flex justify-center bg-gray-900 border border-gray-800 rounded-2xl">
-                <Loader />
-              </div>
-            ) : myRosterError ? (
+            {!loading && myRosterError ? (
               /* BUG FIX 02: Dedicated error banner with retry button */
               <div className="bg-rose-950/40 border border-rose-800/60 p-6 rounded-2xl space-y-4">
                 <div className="flex items-start gap-3">
@@ -1300,6 +1294,7 @@ export default function Roster() {
                   const isWeeklyOff = todayItem?.status === "weekly_off";
                   const isRestDay = todayItem?.status === "rest_day";
 
+                  if (loading) return <div className="bg-gray-900 border border-gray-800 p-6 rounded-2xl space-y-3" role="status"><Skeleton theme="dark" className="h-4 w-40" /><Skeleton theme="dark" className="h-8 w-64" /><Skeleton theme="dark" className="h-5 w-48" /></div>;
                   if (isWorking) {
                     return (
                       <div className="bg-gradient-to-r from-emerald-950/60 to-gray-900 border border-emerald-800/60 p-6 rounded-2xl">
@@ -1450,8 +1445,8 @@ export default function Roster() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                    {myRoster?.schedule?.length ? (
-                      myRoster.schedule.map((item) => {
+                    {loading || myRoster?.schedule?.length ? (
+                      (loading ? visibleDates.map((work_date) => ({ work_date, shift_name: "Scheduled shift", start_time: "09:00", end_time: "18:00" })) : myRoster.schedule).map((item) => {
                         const isWorking = !item.is_off_day && Boolean(item.shift_name);
                         const isHoliday = item.status === "holiday";
                         const isWeeklyOff = item.status === "weekly_off";
@@ -1483,6 +1478,8 @@ export default function Roster() {
                         return (
                           <div
                             key={item.entry_id || item.work_date}
+                            data-skeleton={loading || undefined}
+                            aria-hidden={loading || undefined}
                             className={`p-4 border rounded-xl space-y-2 transition ${cardBg}`}
                           >
                             <div className="flex items-center justify-between">

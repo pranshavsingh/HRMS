@@ -13,6 +13,7 @@ import { useCameraPermissions } from "expo-camera";
 import * as Location from "expo-location";
 import * as FileSystem from "expo-file-system/legacy";
 import api from "../../services/api";
+import { SkeletonButton, SkeletonCard } from "../../components/Skeleton";
 import { useRealtime } from "../../context/RealtimeContext";
 import CameraViewOverlay from "../../components/CameraViewOverlay";
 import LocationDisplay from "../../components/LocationDisplay";
@@ -864,8 +865,9 @@ export default function PunchScreen() {
 
   if (activeLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#10b981" />
+      <View style={[styles.loadingContainer, { padding: 20, gap: 16, alignItems: "stretch" }]}>
+        <SkeletonCard hasAvatar={false} lines={3} />
+        <SkeletonButton width="100%" height={48} />
       </View>
     );
   }

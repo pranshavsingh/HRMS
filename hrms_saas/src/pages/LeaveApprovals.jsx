@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,7 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -135,6 +137,7 @@ export default function LeaveApprovals() {
   const hero = heroByRole[role] || heroByRole.hr;
 
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [submittingKey, setSubmittingKey] = useState("");
   const [summary, setSummary] = useState(emptySummary);
@@ -162,10 +165,10 @@ export default function LeaveApprovals() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const hasLoadedRef = useRef(false);
 
   const fetchApprovals = useCallback(async (showLoader = true) => {
-    if (showLoader && !hasLoadedRef.current) {
+    setPageError("");
+    if (showLoader) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -210,10 +213,11 @@ export default function LeaveApprovals() {
         });
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Leave approvals fetch error:", err.response?.data || err.message);
       showPopup(err.response?.data?.error || "Unable to load leave approvals", "error");
     } finally {
-      hasLoadedRef.current = true;
+
       setLoading(false);
       setRefreshing(false);
     }
@@ -253,16 +257,10 @@ export default function LeaveApprovals() {
     setRejectModal({ open: false, item: null });
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchApprovals()} />
       <div className="space-y-6">
         <section
           className={`relative overflow-hidden rounded-3xl px-8 py-8 text-white shadow-xl ${hero.gradient}`}
@@ -430,7 +428,7 @@ export default function LeaveApprovals() {
             </p>
           </div>
 
-          {records.length === 0 ? (
+          {!loading && !pageError && records.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                 <ShieldCheck size={28} />
@@ -459,12 +457,13 @@ export default function LeaveApprovals() {
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map((item) => {
+
+                  {(loading && records.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, employee_name: "Employee name", employee: "username", employee_role: "employee", team_name: "Team", leave_type: "casual", from: "2000-01-01", to: "2000-01-02", days: 2, reason: "Leave request reason", status: "pending", created_at: "2000-01-01" })) : records).map((item) => {
                     const approveBusy = submittingKey === `${item.id}-approved`;
                     const rejectBusy = submittingKey === `${item.id}-rejected`;
 
                     return (
-                      <tr
+                      <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}
                         key={item.id}
                         className="border-t border-slate-100 align-top transition hover:bg-slate-50/80"
                       >
@@ -594,7 +593,8 @@ export default function LeaveApprovals() {
                       </tr>
                     );
                   })}
-                </tbody>
+                
+</tbody>
               </table>
             </div>
           )}
@@ -688,7 +688,7 @@ function HeroMetric({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -707,7 +707,7 @@ function StatCard({ title, value, subtitle, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
           <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className={`rounded-2xl p-3 ${toneStyles[tone]}`}>{icon}</div>
@@ -715,3 +715,4 @@ function StatCard({ title, value, subtitle, icon, tone }) {
     </div>
   );
 }
+

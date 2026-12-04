@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue, LoadingRows } from "../components/common/PageLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -14,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
 import { usePopup } from "../context/PopupContext";
@@ -125,6 +127,7 @@ export default function TeamAnalytics() {
   const { showPopup } = usePopup();
   const { querySiteId } = useSite();
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [analytics, setAnalytics] = useState(emptyAnalytics);
   const [days, setDays] = useState("30");
@@ -144,7 +147,7 @@ export default function TeamAnalytics() {
   const requestSeqRef = useRef(0);
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const hasLoadedRef = useRef(false);
+
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -156,8 +159,9 @@ export default function TeamAnalytics() {
 
   // TA-AN09: Include site_id, search, statusFilter, focusFilter in query parameters
   const fetchAnalytics = useCallback(async (selectedDays, showLoader = true, targetPage = page, targetLimit = pageSize) => {
+    setPageError("");
     const seq = ++requestSeqRef.current;
-    if (showLoader && !hasLoadedRef.current) {
+    if (showLoader) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -195,12 +199,12 @@ export default function TeamAnalytics() {
       setPageCount(Number(res.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(membersList.length / targetLimit))));
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
+      setPageError("Unable to load this page. Please try again.");
       console.error("Team analytics fetch error:", err.response?.data || err.message);
       showPopup(err.response?.data?.error || "Unable to load team analytics", "error");
-      setAnalytics(emptyAnalytics);
     } finally {
       if (seq === requestSeqRef.current) {
-        hasLoadedRef.current = true;
+
         setLoading(false);
         setRefreshing(false);
       }
@@ -333,18 +337,12 @@ export default function TeamAnalytics() {
     showPopup("Team analytics exported successfully", "success");
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   const { summary, insights } = analytics;
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchAnalytics(days)} />
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#0f3d68_45%,#166534_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.14),_transparent_30%),radial-gradient(circle_at_bottom_right,_rgba(74,222,128,0.18),_transparent_34%)]" />
@@ -498,15 +496,17 @@ export default function TeamAnalytics() {
               <ShieldAlert size={18} className="text-slate-700" />
               <h2 className="text-xl font-semibold text-slate-900">Attention Queue</h2>
             </div>
-            {attentionMembers.length === 0 ? (
+            {!loading && attentionMembers.length === 0 ? (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-5 text-sm text-emerald-700">
                 The team is currently looking healthy. No members are showing shortfall or pending review signals right now.
               </div>
             ) : (
               <div className="space-y-3">
-                {attentionMembers.map((item) => (
+                {(loading && attentionMembers.length === 0 ? Array.from({ length: 3 }, (_, user_id) => ({ user_id, employee_name: "Employee name", username: "username", today_status: "PRESENT" })) : attentionMembers).map((item) => (
                   <div
                     key={item.user_id}
+                    data-skeleton={loading || undefined}
+                    aria-hidden={loading || undefined}
                     className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4"
                   >
                     <div className="flex items-start justify-between gap-4">
@@ -549,7 +549,7 @@ export default function TeamAnalytics() {
             </div>
           </div>
 
-          {filteredMembers.length === 0 ? (
+          {!loading && !pageError && filteredMembers.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                 <Users size={28} />
@@ -574,6 +574,7 @@ export default function TeamAnalytics() {
                   </tr>
                 </thead>
                 <tbody>
+<LoadingRows loading={loading} columns={7} cellClassName="px-6 py-4">
                   {filteredMembers.map((item) => (
                     <tr key={item.user_id} className="border-t border-slate-100 align-top transition hover:bg-slate-50/80">
                       <td className="px-6 py-4">
@@ -613,7 +614,8 @@ export default function TeamAnalytics() {
                       </td>
                     </tr>
                   ))}
-                </tbody>
+                
+</LoadingRows></tbody>
               </table>
             </div>
           )}
@@ -642,7 +644,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -657,8 +659,8 @@ function InsightCard({ title, subtitle, member, metric, tone }) {
   return (
     <div className={`rounded-2xl border px-4 py-5 ${toneStyles[tone]}`}>
       <p className="text-xs font-medium uppercase tracking-[0.2em]">{title}</p>
-      <p className="mt-2 text-2xl font-bold">{metric}</p>
-      <p className="mt-2 text-sm font-semibold">{member?.employee_name || member?.username || "--"}</p>
+      <p className="mt-2 text-2xl font-bold"><LoadingValue>{metric}</LoadingValue></p>
+      <p className="mt-2 text-sm font-semibold"><LoadingValue>{member?.employee_name || member?.username || "--"}</LoadingValue></p>
       <p className="mt-1 text-xs opacity-80">{subtitle}</p>
     </div>
   );

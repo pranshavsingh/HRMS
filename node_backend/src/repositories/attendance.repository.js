@@ -256,6 +256,23 @@ export const attendanceRepository = {
     await db.run("DELETE FROM attendance_attendanceapproval WHERE attendance_id=? AND type=?", [attendanceId, type], tx);
   },
 
+  async hasPendingApproval(attendanceId, type, exceptionCategory = null, tx = null) {
+    let categoryFilter = "";
+    if (exceptionCategory === "overtime") {
+      categoryFilter = " AND comment LIKE '%overtime%'";
+    } else if (exceptionCategory === "early_departure") {
+      categoryFilter = " AND comment LIKE '%early departure%'";
+    } else if (exceptionCategory === "location_in" || exceptionCategory === "location_out") {
+      categoryFilter = " AND (comment IS NULL OR (comment NOT LIKE '%overtime%' AND comment NOT LIKE '%early departure%'))";
+    }
+    const row = await db.get(
+      `SELECT id FROM attendance_attendanceapproval WHERE attendance_id=? AND type=? AND status='pending'${categoryFilter} LIMIT 1`,
+      [attendanceId, type],
+      tx
+    );
+    return Boolean(row);
+  },
+
   async getPendingApprovalsCount(userId, tx = null) {
     const row = await db.get("SELECT COUNT(*) c FROM attendance_attendanceapproval WHERE status='pending' AND approved_by_id=?", [userId], tx);
     return Number(row?.c || 0);
@@ -457,7 +474,8 @@ export const attendanceRepository = {
        FROM attendance_attendanceapproval aa
        JOIN attendance_attendance a ON a.id = aa.attendance_id
        LEFT JOIN accounts_employeeprofile ep ON ep.user_id = a.user_id
-       WHERE ${conditions.join(" AND ")}`,
+       WHERE ${conditions.join(" AND ")}
+         AND (aa.comment IS NULL OR aa.comment NOT LIKE '%early departure%')`,
       params,
       tx
     );

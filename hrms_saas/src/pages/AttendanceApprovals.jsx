@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -14,7 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import LocationDisplay from "../components/common/LocationDisplay";
 import API from "../api/axios";
@@ -130,6 +132,7 @@ export default function AttendanceApprovals() {
   const hero = heroByRole[role] || heroByRole.hr;
 
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [submittingKey, setSubmittingKey] = useState("");
   const [summary, setSummary] = useState(emptySummary);
@@ -158,11 +161,11 @@ export default function AttendanceApprovals() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const hasLoadedRef = useRef(false);
 
   // Fetch approvals from server
   const fetchApprovals = useCallback(async (showLoader = true) => {
-    if (showLoader && !hasLoadedRef.current) {
+    setPageError("");
+    if (showLoader) {
       setLoading(true);
     } else {
       setRefreshing(true);
@@ -207,10 +210,11 @@ export default function AttendanceApprovals() {
         });
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Attendance approvals fetch error:", err.response?.data || err.message);
       showPopup(err.response?.data?.error || "Unable to load attendance approvals", "error");
     } finally {
-      hasLoadedRef.current = true;
+
       setLoading(false);
       setRefreshing(false);
     }
@@ -272,16 +276,10 @@ export default function AttendanceApprovals() {
     });
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchApprovals()} />
       <div className="space-y-6">
         <section
           className={`relative overflow-hidden rounded-3xl px-8 py-8 text-white shadow-xl ${hero.gradient}`}
@@ -393,7 +391,7 @@ export default function AttendanceApprovals() {
             </p>
           </div>
 
-          {records.length === 0 ? (
+          {!loading && !pageError && records.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                 <MapPinned size={28} />
@@ -416,7 +414,8 @@ export default function AttendanceApprovals() {
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map((item) => {
+
+                  {(loading && records.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ approval_id: id, employee_name: "Employee name", employee: "username", employee_role: "employee", team_name: "Team", reporting_manager: "Manager", review_label: "Punch In", approval_route: "HR review", attendance_status: "pending", date: "2000-01-01", work_hours: 0, location_label: "Office", status: "pending" })) : records).map((item) => {
                     const approveBusy = submittingKey === `${item.approval_id}-approved`;
                     const rejectBusy = submittingKey === `${item.approval_id}-rejected`;
 
@@ -425,7 +424,7 @@ export default function AttendanceApprovals() {
                     const altPhoto = item.review_type === "in" ? item.punch_out_photo : item.punch_in_photo;
 
                     return (
-                      <tr key={item.approval_id} className="border-t border-slate-100 align-top transition hover:bg-slate-50/80">
+                      <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined} key={item.approval_id} className="border-t border-slate-100 align-top transition hover:bg-slate-50/80">
                         <td className="px-6 py-4">
                           <div className="font-semibold text-slate-900">{item.employee_name || item.employee}</div>
                           <div className="mt-1 text-xs text-slate-500">@{item.employee}</div>
@@ -575,7 +574,8 @@ export default function AttendanceApprovals() {
                       </tr>
                     );
                   })}
-                </tbody>
+                
+</tbody>
               </table>
             </div>
           )}
@@ -735,7 +735,7 @@ function HeroMetric({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -754,7 +754,7 @@ function StatCard({ title, value, subtitle, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
           <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className={`rounded-2xl p-3 ${toneStyles[tone]}`}>{icon}</div>

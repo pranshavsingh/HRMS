@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SkeletonList } from "../components/Skeleton";
 import { useFocusEffect } from "expo-router";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -103,7 +104,11 @@ export default function HolidaysScreen() {
         <TouchableOpacity accessibilityLabel="Next month" onPress={() => changeMonth(1)} style={styles.arrow}><ChevronRight color="#68758A" /></TouchableOpacity>
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {loading ? <ActivityIndicator color="#2457D6" style={{ marginTop: 32 }} /> : <FlatList
+      {loading ? (
+        <View style={{ paddingTop: 12 }}>
+          <SkeletonList count={5} hasAvatar={false} lines={2} />
+        </View>
+      ) : <FlatList
         data={holidays}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={holidays.length ? styles.list : styles.emptyList}

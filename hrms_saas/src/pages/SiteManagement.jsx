@@ -262,7 +262,7 @@ export default function SiteManagement({ embedded = false }) {
           )}
         </div>
 
-        {sites.length === 0 ? (
+        {!loadingSites && sites.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 mx-auto flex items-center justify-center mb-3">
               <Building2 size={24} />
@@ -274,9 +274,12 @@ export default function SiteManagement({ embedded = false }) {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sites.map((site) => (
+            {(loadingSites && sites.length === 0 ? Array.from({ length: 3 }, (_, id) => ({ id, name: "Work site", code: "SITE", is_active: true })) : sites).map((site) => (
               <div
                 key={site.id}
+                inert={loadingSites && sites.length === 0 || undefined}
+                aria-hidden={loadingSites && sites.length === 0 || undefined}
+                data-skeleton={loadingSites && sites.length === 0 || undefined}
                 className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
               >
                 <div>

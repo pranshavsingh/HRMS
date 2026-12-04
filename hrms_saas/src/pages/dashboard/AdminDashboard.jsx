@@ -1,3 +1,4 @@
+import { LoadingValue, LoadingRows } from "../../components/common/PageLoading";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { formatShortDate } from "../../utils/date";
@@ -16,7 +17,7 @@ import {
   Briefcase,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
-import Loader from "../../components/common/Loader";
+
 import Pagination from "../../components/common/Pagination";
 import { usePagination } from "../../hooks/usePagination";
 import API from "../../api/axios";
@@ -43,6 +44,7 @@ export default function AdminDashboard() {
   const [personalData, setPersonalData] = useState(null);
   const [hrData, setHrData] = useState(null);
   const [teamData, setTeamData] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [warning, setWarning] = useState("");
 
@@ -61,6 +63,7 @@ export default function AdminDashboard() {
 
   const loadData = useCallback(async (showLoader = false) => {
     if (showLoader) setLoading(true);
+    else setRefreshing(true);
     try {
       const calls = [
         API.get("/auth/admin-summary/"),
@@ -96,10 +99,10 @@ export default function AdminDashboard() {
       setWarning("");
     } catch (err) {
       console.error("Dashboard data fetch error:", err.response?.data || err.message);
-      setSummary(emptySummary);
       setWarning("Dashboard data could not be fully loaded. Please refresh after backend is running.");
     } finally {
       if (showLoader) setLoading(false);
+      setRefreshing(false);
     }
   }, [role]);
 
@@ -120,16 +123,9 @@ export default function AdminDashboard() {
     return (total / personalData.daily_work.length).toFixed(2);
   }, [personalData]);
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
       <div className="space-y-6">
         {/* Dashboard Title & Tabs Selector */}
         <div className="border-b border-slate-200 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -196,7 +192,7 @@ export default function AdminDashboard() {
 
         {warning ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            {warning}
+            {warning} <button type="button" onClick={() => loadData(true)} className="ml-3 font-semibold underline">Retry</button>
           </div>
         ) : null}
 
@@ -259,6 +255,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                     {summary.today_present_employees && summary.today_present_employees.length > 0 ? (
                       summary.today_present_employees.map((item, index) => (
                         <tr key={`${item.username}-${item.date}-${index}`} className="border-t border-slate-100 transition hover:bg-slate-50/80">
@@ -280,7 +277,8 @@ export default function AdminDashboard() {
                         </td>
                       </tr>
                     )}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             </section>
@@ -351,6 +349,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                     {!hrData?.people_summary?.recent_people_attendance || hrData.people_summary.recent_people_attendance.length === 0 ? (
                       <tr>
                         <td colSpan="5" className="px-6 py-8 text-center text-slate-500">
@@ -372,7 +371,8 @@ export default function AdminDashboard() {
                         </tr>
                       ))
                     )}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             </section>
@@ -486,6 +486,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
+<LoadingRows loading={loading} columns={4} cellClassName="px-6 py-4">
                     {!teamData?.team_summary?.recent_team_attendance || teamData.team_summary.recent_team_attendance.length === 0 ? (
                       <tr>
                         <td colSpan="4" className="px-6 py-8 text-center text-slate-500">
@@ -515,7 +516,8 @@ export default function AdminDashboard() {
                         </tr>
                       ))
                     )}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             </section>
@@ -628,6 +630,7 @@ export default function AdminDashboard() {
                       </thead>
 
                       <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                         {personalData.daily_work && personalData.daily_work.length > 0 ? (
                           timelinePagination.pageItems.map((item, index) => (
                             <tr
@@ -660,7 +663,8 @@ export default function AdminDashboard() {
                             </td>
                           </tr>
                         )}
-                      </tbody>
+                      
+</LoadingRows></tbody>
                     </table>
                   </div>
                   {personalData.daily_work?.length > 0 && <Pagination {...timelinePagination} itemLabel="days" />}
@@ -685,7 +689,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-[10px] sm:text-xs uppercase tracking-wider font-medium truncate">{label}</span>
       </div>
-      <p className="mt-2 text-lg sm:text-2xl font-bold text-white leading-none">{value}</p>
+      <p className="mt-2 text-lg sm:text-2xl font-bold text-white leading-none"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -697,7 +701,7 @@ function HeroCard({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -708,7 +712,7 @@ function MetricCard({ title, value, subtitle, icon }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
           <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className="rounded-2xl bg-indigo-50 p-3 text-indigo-700">{icon}</div>
@@ -731,7 +735,7 @@ function MetricCardPersonal({ title, value, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
         </div>
         <div className={`rounded-2xl p-3 ${toneClasses[tone]}`}>{icon}</div>
       </div>

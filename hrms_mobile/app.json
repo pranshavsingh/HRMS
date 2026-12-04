@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.pranshavsingh.hrms",
-      "versionCode": 1,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -40,6 +40,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-image",
       [
         "expo-splash-screen",
         {

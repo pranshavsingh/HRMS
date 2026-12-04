@@ -1,3 +1,4 @@
+import { LoadingRows } from "../components/common/PageLoading";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock,
@@ -25,7 +26,7 @@ import {
 } from "lucide-react";
 import "./Shifts.css";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import { shiftsApi } from "../api/shifts.api";
 import { usePopup } from "../context/PopupContext";
 import { useRealtime } from "../context/RealtimeContext";
@@ -763,12 +764,7 @@ export default function Shifts() {
               </form>
 
               <section className="shift-table-card" aria-label="Shift list">
-                {loading ? (
-                  <div className="shift-state" role="status">
-                    <Loader />
-                    <span>Loading shifts…</span>
-                  </div>
-                ) : loadError ? (
+                {!loading && loadError ? (
                   <div className="shift-state shift-state--error" role="alert">
                     <AlertCircle size={28} />
                     <h2>Shifts could not be loaded</h2>
@@ -777,7 +773,7 @@ export default function Shifts() {
                       Try again
                     </button>
                   </div>
-                ) : shifts.length === 0 ? (
+                ) : !loading && shifts.length === 0 ? (
                   <div className="shift-state">
                     {searchTerm || statusFilter !== "all" || typeFilter !== "all" ? (
                       <>
@@ -820,7 +816,7 @@ export default function Shifts() {
                           <th scope="col" className="shift-actions-heading">Actions</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody><LoadingRows loading={loading} columns={11} cellClassName="px-4 py-4">
                         {shifts.map((shift, index) => {
                           const duration = Number(shift.duration_minutes || 0);
                           const hours = Math.floor(duration / 60);
@@ -915,7 +911,7 @@ export default function Shifts() {
                             </tr>
                           );
                         })}
-                      </tbody>
+                      </LoadingRows></tbody>
                     </table>
                   </div>
                 )}
@@ -1028,11 +1024,7 @@ export default function Shifts() {
                       </span>
                     </div>
 
-                    {versionTabLoading ? (
-                      <div className="py-12 flex justify-center">
-                        <Loader />
-                      </div>
-                    ) : versionTabVersions.length === 0 ? (
+                    {!versionTabLoading && versionTabVersions.length === 0 ? (
                       <p className="text-sm text-gray-500 py-8 text-center">No historical versions found.</p>
                     ) : (
                       <div className="shift-table-scroll">
@@ -1048,7 +1040,7 @@ export default function Shifts() {
                               <th scope="col">Integrity</th>
                             </tr>
                           </thead>
-                          <tbody>
+                          <tbody><LoadingRows loading={versionTabLoading} columns={7} cellClassName="px-4 py-4">
                             {versionTabVersions.map((v) => {
                               const isCurrent = v.status ? v.status === "published" : v.effective_to === null;
                               // BUG-SH10: Safe date formatting without UTC shifting
@@ -1092,7 +1084,7 @@ export default function Shifts() {
                                 </tr>
                               );
                             })}
-                          </tbody>
+                          </LoadingRows></tbody>
                         </table>
                       </div>
                     )}
@@ -1118,12 +1110,7 @@ export default function Shifts() {
                   {policyRows.length} {policyRows.length === 1 ? "policy" : "policies"}
                 </span>
               </div>
-              {policyLoading ? (
-                <div className="shift-state" role="status">
-                  <Loader />
-                  <span>Loading policies…</span>
-                </div>
-              ) : policyError ? (
+              {!policyLoading && policyError ? (
                 <div className="shift-state shift-state--error" role="alert">
                   <AlertCircle size={28} />
                   <h2>Policies could not be loaded</h2>
@@ -1132,7 +1119,7 @@ export default function Shifts() {
                     Try again
                   </button>
                 </div>
-              ) : policyRows.length === 0 ? (
+              ) : !policyLoading && policyRows.length === 0 ? (
                 <div className="shift-state">
                   <Shield size={28} />
                   <h2>No policies configured</h2>
@@ -1144,8 +1131,8 @@ export default function Shifts() {
                 </div>
               ) : (
                 <div className="shift-policy-list">
-                  {policyRows.map((policy) => (
-                    <article className="shift-policy-row" key={policy.id}>
+                  {(policyLoading ? Array.from({ length: 4 }, (_, id) => ({ id, name: "Attendance policy" })) : policyRows).map((policy) => (
+                    <article className="shift-policy-row" key={policy.id} data-skeleton={policyLoading || undefined} inert={policyLoading || undefined} aria-hidden={policyLoading || undefined}>
                       <div className="shift-policy-row__icon">
                         {activeTab === "policies" ? <Shield size={19} /> : <Calendar size={19} />}
                       </div>
@@ -2048,11 +2035,7 @@ export default function Shifts() {
               </div>
 
               <div className="p-6">
-                {historyLoading ? (
-                  <div className="py-12 flex justify-center">
-                    <Loader />
-                  </div>
-                ) : shiftVersions.length === 0 ? (
+                {!historyLoading && shiftVersions.length === 0 ? (
                   <p className="text-center text-sm text-gray-500 py-8">No historical versions found.</p>
                 ) : (
                   <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
@@ -2073,7 +2056,7 @@ export default function Shifts() {
                             <th className="px-4 py-2.5">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-800/60">
+                        <tbody className="divide-y divide-gray-800/60"><LoadingRows loading={historyLoading} columns={6} cellClassName="px-4 py-2.5">
                           {shiftVersions.map((v) => {
                             const isCurrent = v.status ? v.status === "published" : v.effective_to === null;
                             // BUG-SH10: Date string safe slice without UTC conversion rollback
@@ -2115,7 +2098,7 @@ export default function Shifts() {
                               </tr>
                             );
                           })}
-                        </tbody>
+                        </LoadingRows></tbody>
                       </table>
                     </div>
                   </div>

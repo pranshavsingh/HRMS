@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   RefreshControl,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SkeletonList } from "../components/Skeleton";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertCircle, Calendar, Clock } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -65,9 +65,9 @@ export default function TeamDailyAttendanceScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2457D6" />
-      </View>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#F6F8FC", padding: 16 }}>
+        <SkeletonList count={4} hasAvatar lines={2} />
+      </SafeAreaView>
     );
   }
 

@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
 import { getCompanyLocalDate } from "../utils/date";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import {
@@ -28,7 +30,7 @@ import {
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import API from "../api/axios";
 import { useRealtime } from "../context/RealtimeContext";
 import { useSite } from "../context/SiteContext";
@@ -140,6 +142,8 @@ export default function Employees() {
   const { sites, querySiteId } = useSite();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [documentsLoading, setDocumentsLoading] = useState(false);
@@ -174,7 +178,6 @@ export default function Employees() {
 
   const formCardRef = useRef(null);
   const documentAbortRef = useRef(null);
-  const hasLoadedRef = useRef(false);
   const activeEditingIdRef = useRef(null);
 
   const showPopup = (text, type = "error", title = type === "error" ? "Action failed" : "Success") => {
@@ -188,11 +191,11 @@ export default function Employees() {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (showLoader = true) => {
+    setPageError("");
     try {
-      if (!hasLoadedRef.current) {
-        setLoading(true);
-      }
+      if (showLoader) setLoading(true);
+      else setRefreshing(true);
       const params = {
         page: currentPage,
         limit: rowsPerPage,
@@ -235,11 +238,12 @@ export default function Employees() {
         setAvailableTeams(employeeRes.data.available_teams);
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.log(err);
       showPopup("Unable to load employee setup data");
     } finally {
-      hasLoadedRef.current = true;
       setLoading(false);
+      setRefreshing(false);
     }
   }, [currentPage, rowsPerPage, debouncedSearch, roleFilter, teamFilter, statusFilter, querySiteId]);
 
@@ -251,7 +255,7 @@ export default function Employees() {
     setCurrentPage(1);
   }, [querySiteId]);
 
-  useRealtime("employee_update", loadData);
+  useRealtime("employee_update", () => loadData(false));
 
   const canManage = (targetRole) => {
     if (userRole === "superadmin") return true;
@@ -764,16 +768,10 @@ export default function Employees() {
     }
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => loadData()} />
       <div className="space-y-6">
         {/* 1. Workforce Hero Banner */}
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#064e3b_0%,#0f766e_50%,#064e3b_100%)] px-8 py-8 text-white shadow-xl">
@@ -1339,8 +1337,9 @@ export default function Employees() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {employees.length === 0 ? (
-                  <tr>
+
+                {!loading && !pageError && employees.length === 0 ? (
+                  <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}>
                     <td colSpan="8" className="px-6 py-12 text-center text-slate-500">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Users size={32} className="text-slate-300" />
@@ -1360,7 +1359,7 @@ export default function Employees() {
                     </td>
                   </tr>
                 ) : (
-                  employees.map((employee, idx) => {
+                  (loading && employees.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, name: "Employee name", username: "username", role: "employee", team_name: "Team name", manager_name: "Manager", document_count: 2, is_active_employee: true, joining_date: "2000-01-01" })) : employees).map((employee, idx) => {
                     const rowNumber = startIndex + idx + 1;
                     const initials = getInitials(employee.name, employee.username);
                     const avatarStyle = getAvatarStyle(employee.role, employee.name || employee.username);
@@ -1383,7 +1382,7 @@ export default function Employees() {
                           : "N/A";
 
                     return (
-                      <tr
+                      <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}
                         key={employee.id}
                         className="transition hover:bg-slate-50/70"
                       >
@@ -1540,7 +1539,8 @@ export default function Employees() {
                     );
                   })
                 )}
-              </tbody>
+              
+</tbody>
             </table>
           </div>
 
@@ -1976,7 +1976,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/90 whitespace-nowrap">{label}</span>
       </div>
-      <p className="mt-2 text-xl font-bold text-white sm:text-2xl leading-none">{value}</p>
+      <p className="mt-2 text-xl font-bold text-white sm:text-2xl leading-none"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }

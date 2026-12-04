@@ -12,6 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import api from "../services/api";
+import { SkeletonList } from "../components/Skeleton";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/RealtimeContext";
 import { useCursorPagination } from "../hooks/useCursorPagination";
@@ -145,8 +146,8 @@ export default function DocumentUploadScreen() {
 
   if (loading && employees.length === 0 && !empSearchQuery) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#2457D6" />
+      <View style={{ flex: 1, backgroundColor: "#F6F8FC", padding: 16 }}>
+        <SkeletonList count={4} hasAvatar lines={2} />
       </View>
     );
   }

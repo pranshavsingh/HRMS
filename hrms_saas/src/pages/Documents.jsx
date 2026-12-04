@@ -1,3 +1,6 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
+
 import { useEffect, useMemo, useState, useCallback } from "react";
 import {
   Download,
@@ -10,7 +13,7 @@ import {
   Loader2,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
 import { previewLegacyDocument } from "../api/document-preview";
@@ -55,10 +58,12 @@ export default function Documents() {
   const [totalDocs, setTotalDocs] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
 
   const fetchDocuments = useCallback(async (showLoader = true, targetPage = page, targetLimit = pageSize) => {
+    setPageError("");
     if (showLoader) {
       setLoading(true);
     } else {
@@ -80,6 +85,7 @@ export default function Documents() {
         setPage(nextPages);
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Documents fetch error:", err.response?.data || err.message);
       showPopup("Unable to load your documents", "error");
     } finally {
@@ -167,16 +173,10 @@ export default function Documents() {
     };
   }, [documents, totalDocs]);
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchDocuments()} />
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1e293b_50%,#0f766e_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(255,255,255,0.16),_transparent_30%),radial-gradient(circle_at_bottom_left,_rgba(45,212,191,0.22),_transparent_30%)]" />
@@ -237,7 +237,7 @@ export default function Documents() {
             </button>
           </div>
 
-          {documents.length === 0 ? (
+          {!loading && !pageError && documents.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                 <FileText size={28} />
@@ -251,13 +251,16 @@ export default function Documents() {
             </div>
           ) : (
             <div className="grid gap-5 p-6 md:grid-cols-2 xl:grid-cols-3">
-              {documents.map((doc) => {
+              {(loading ? Array.from({ length: 6 }, (_, id) => ({ id, title: "Document title", file: "", uploaded_at: null })) : documents).map((doc) => {
                 const isLegacy = doc.file?.startsWith("/media/");
                 const fileUrl = getFileUrl(doc.file);
 
                 return (
                   <article
                     key={doc.id}
+                    inert={loading || undefined}
+                    aria-hidden={loading || undefined}
+                    data-skeleton={loading || undefined}
                     className="rounded-3xl border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fafc_100%)] p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -339,7 +342,7 @@ function StatCard({ icon, label, value, compact = false }) {
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
       <p className={`mt-2 font-semibold text-white ${compact ? "text-sm" : "text-2xl"}`}>
-        {value}
+        <LoadingValue>{value}</LoadingValue>
       </p>
     </div>
   );

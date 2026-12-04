@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue, LoadingRows } from "../components/common/PageLoading";
 import { useEffect, useState, useRef, useCallback } from "react";
 import {
   AlertCircle,
@@ -26,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import API from "../api/axios";
 import { previewLegacyDocument } from "../api/document-preview";
 import { useAuth } from "../context/AuthContext";
@@ -84,6 +86,7 @@ export default function EmployeeDocuments() {
 
   // Core Data States
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [docsLoading, setDocsLoading] = useState(false);
   const [employees, setEmployees] = useState([]);
@@ -131,6 +134,7 @@ export default function EmployeeDocuments() {
   }, []);
 
   const loadEmployees = useCallback(async (isManualRefresh = false) => {
+    setPageError("");
     if (isManualRefresh) setRefreshing(true);
     try {
       const params = {
@@ -159,6 +163,7 @@ export default function EmployeeDocuments() {
         showPopup("Data refreshed successfully", "success");
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Failed to load employees:", err);
       showPopup("Unable to load employees", "error");
     } finally {
@@ -320,16 +325,10 @@ export default function EmployeeDocuments() {
 
   const displayTotalDocs = totalDocsCount !== null ? totalDocsCount : 0;
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => loadEmployees()} />
       <div className="space-y-6">
         {/* A. Hero Banner */}
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1d4ed8_52%,#0891b2_100%)] px-8 py-8 text-white shadow-xl">
@@ -517,12 +516,7 @@ export default function EmployeeDocuments() {
             </div>
 
             {/* Documents List */}
-            {docsLoading ? (
-              <div className="p-16 text-center">
-                <Loader />
-                <p className="mt-2 text-xs text-slate-400">Loading documents...</p>
-              </div>
-            ) : documents.length === 0 ? (
+            {!docsLoading && documents.length === 0 ? (
               <div className="p-16 text-center text-slate-500">
                 <AlertCircle size={40} className="mx-auto text-slate-300" />
                 <p className="mt-3 text-sm font-semibold text-slate-700">No documents uploaded yet</p>
@@ -542,6 +536,7 @@ export default function EmployeeDocuments() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+<LoadingRows loading={docsLoading} columns={4} cellClassName="px-4 py-3.5">
                     {documents.map((doc) => {
                       const dateStr = doc.uploaded_at
                         ? formatJoiningDate(doc.uploaded_at)
@@ -616,7 +611,8 @@ export default function EmployeeDocuments() {
                         </tr>
                       );
                     })}
-                  </tbody>
+                  
+</LoadingRows></tbody>
                 </table>
               </div>
             )}
@@ -673,7 +669,7 @@ export default function EmployeeDocuments() {
 
             {/* Directory Cards / List Content */}
             <div className="p-4 sm:p-5">
-              {paginatedEmployees.length === 0 ? (
+              {!loading && !pageError && paginatedEmployees.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-16 text-center">
                   <FolderOpen size={44} className="mx-auto text-slate-300" />
                   <h3 className="mt-3 text-base font-bold text-slate-700">No staff records match</h3>
@@ -692,7 +688,7 @@ export default function EmployeeDocuments() {
               ) : viewMode === "grid" ? (
                 /* 5-Column Responsive Card Grid matching mockup */
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 xl:gap-3">
-                  {paginatedEmployees.map((employee) => {
+                  {(loading ? Array.from({ length: rowsPerPage }, (_, id) => ({ id, name: "Staff member", username: "Staff", role: "employee" })) : paginatedEmployees).map((employee) => {
                     const docCount = Number(employee.document_count) || 0;
                     const docText = `${docCount} ${docCount === 1 ? "file" : "files"}`;
                     const displayName = employee.name || employee.username;
@@ -701,6 +697,9 @@ export default function EmployeeDocuments() {
                     return (
                       <div
                         key={employee.id}
+                        inert={loading || undefined}
+                        aria-hidden={loading || undefined}
+                        data-skeleton={loading || undefined}
                         tabIndex={0}
                         role="button"
                         onClick={() => handleSelectEmployee(employee)}
@@ -793,7 +792,8 @@ export default function EmployeeDocuments() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {paginatedEmployees.map((employee) => {
+<LoadingRows loading={loading} columns={5} cellClassName="px-4 py-3.5">
+                      {(loading ? Array.from({ length: rowsPerPage }, (_, id) => ({ id, name: "Staff member", username: "Staff", role: "employee" })) : paginatedEmployees).map((employee) => {
                         const docCount = Number(employee.document_count) || 0;
                         const docText = `${docCount} ${docCount === 1 ? "file" : "files"}`;
                         return (
@@ -839,7 +839,8 @@ export default function EmployeeDocuments() {
                           </tr>
                         );
                       })}
-                    </tbody>
+                    
+</LoadingRows></tbody>
                   </table>
                 </div>
               )}
@@ -957,7 +958,7 @@ function HeroTile({ icon, label, value }) {
           {label}
         </span>
       </div>
-      <p className="mt-2 text-xl font-bold text-white sm:text-2xl leading-none">{value}</p>
+      <p className="mt-2 text-xl font-bold text-white sm:text-2xl leading-none"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }

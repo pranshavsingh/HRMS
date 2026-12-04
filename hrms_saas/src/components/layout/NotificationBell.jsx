@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useNotifications } from "../../context/NotificationContext";
 
+
 function getCategoryIcon(category) {
   switch (category) {
     case "LEAVE":
@@ -169,9 +170,7 @@ export default function NotificationBell() {
           </div>
 
           <div className="max-h-[min(24rem,45dvh)] overflow-y-auto divide-y divide-slate-100">
-            {loading ? (
-              <div className="p-6 text-center text-xs text-slate-500">Loading notifications...</div>
-            ) : recentNotifications.length === 0 ? (
+            {!loading && recentNotifications.length === 0 ? (
               <div className="p-8 text-center">
                 <Bell size={28} className="mx-auto text-slate-300 mb-2" />
                 <p className="text-sm font-medium text-slate-600">No notifications</p>
@@ -180,9 +179,12 @@ export default function NotificationBell() {
                 </p>
               </div>
             ) : (
-              recentNotifications.map((item) => (
+              (loading && recentNotifications.length === 0 ? Array.from({ length: 4 }, (_, id) => ({ id, title: "Notification", message: "Notification details", category: "GENERAL" })) : recentNotifications).map((item) => (
                 <button
                   key={item.id}
+                  disabled={loading && recentNotifications.length === 0}
+                  aria-hidden={loading && recentNotifications.length === 0 || undefined}
+                  data-skeleton={loading && recentNotifications.length === 0 || undefined}
                   type="button"
                   onClick={() => void handleItemClick(item)}
                   className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition flex items-start gap-3 ${

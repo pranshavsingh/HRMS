@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "expo-router";
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SkeletonDashboard } from "../../components/Skeleton";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
@@ -98,9 +98,9 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#10b981" />
-      </View>
+      <SafeAreaView style={{ flex: 1, backgroundColor: "#F6F8FC" }}>
+        <SkeletonDashboard />
+      </SafeAreaView>
     );
   }
 

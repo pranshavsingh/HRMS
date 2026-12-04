@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { faceKioskApi } from "../api/face-kiosk.api";
 import { formatDateTime, formatTime } from "../utils/date";
+import { LoadingRows } from "./common/PageLoading";
 
 export default function KioskManagementPanel({ sites = [], canManage = false }) {
   const [kiosks, setKiosks] = useState([]);
@@ -165,9 +166,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
         </form>
       )}
 
-      {loading ? (
-        <div className="py-6 text-center text-xs text-slate-500">Loading kiosks...</div>
-      ) : kiosks.length === 0 ? (
+      {!loading && kiosks.length === 0 ? (
         <div className="py-6 text-center text-xs text-slate-500">No plant kiosks registered yet.</div>
       ) : (
         <div className="overflow-x-auto">
@@ -181,7 +180,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
                 <th className="py-2 text-right font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100"><LoadingRows loading={loading} columns={5} cellClassName="py-3 pr-4">
               {kiosks.map((k) => (
                 <tr key={k.id}>
                   <td className="py-3 pr-4 font-semibold text-slate-900">{k.device_name}</td>
@@ -234,7 +233,7 @@ export default function KioskManagementPanel({ sites = [], canManage = false }) 
                   </td>
                 </tr>
               ))}
-            </tbody>
+            </LoadingRows></tbody>
           </table>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { monthDates } from "../utils/calendarDates";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatShortDate } from "../utils/date";
@@ -23,7 +24,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import LocationDisplay from "../components/common/LocationDisplay";
 import API from "../api/axios";
 import { usePopup } from "../context/PopupContext";
@@ -118,7 +119,7 @@ export default function MonthlyRegister() {
     shortfall_days: 0,
   };
 
-  const cells = registerData?.cells || [];
+  const cells = loading ? monthDates(selectedMonth) : registerData?.cells || [];
 
   const handleOpenRegularize = (cell) => {
     setSelectedCell(null);
@@ -155,7 +156,7 @@ export default function MonthlyRegister() {
   };
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
       <div className="space-y-6 pb-12">
         {/* Top Header Card */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -284,11 +285,6 @@ export default function MonthlyRegister() {
         </div>
 
         {/* Calendar Register Matrix / Grid */}
-        {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 flex justify-center">
-            <Loader text="Loading your monthly register..." />
-          </div>
-        ) : (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
               <div>
@@ -313,6 +309,9 @@ export default function MonthlyRegister() {
                 return (
                   <button
                     key={cell.date}
+                    disabled={loading}
+                    aria-hidden={loading || undefined}
+                    data-skeleton={loading || undefined}
                     type="button"
                     onClick={() => setSelectedCell(cell)}
                     className={`text-left p-3 rounded-xl border transition relative flex flex-col justify-between min-h-[105px] group hover:shadow-md ${
@@ -372,7 +371,6 @@ export default function MonthlyRegister() {
               })}
             </div>
           </div>
-        )}
       </div>
 
       {/* DAY INSPECTION MODAL */}

@@ -13,6 +13,7 @@ import {
   ScrollView,
   Image,
 } from "react-native";
+import { SkeletonCalendar, SkeletonList } from "../../components/Skeleton";
 import api from "../../services/api";
 import { useRealtime } from "../../context/RealtimeContext";
 import {
@@ -432,10 +433,7 @@ export default function HistoryScreen() {
             <Text style={styles.sheetHeaderSub}>Tap any day to view details, photos, or regularize punch.</Text>
 
             {registerLoading ? (
-              <View style={styles.centerLoading}>
-                <ActivityIndicator size="large" color="#2457D6" />
-                <Text style={styles.loadingText}>Loading monthly register...</Text>
-              </View>
+              <SkeletonCalendar rows={4} />
             ) : registerCells.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyText}>No records found for this month.</Text>
@@ -529,8 +527,8 @@ export default function HistoryScreen() {
           </View>
 
           {logsLoading && page === 1 ? (
-            <View style={styles.centerLoading}>
-              <ActivityIndicator size="large" color="#2457D6" />
+            <View style={{ padding: 16 }}>
+              <SkeletonList count={4} hasAvatar={false} lines={2} />
             </View>
           ) : (
             <FlatList

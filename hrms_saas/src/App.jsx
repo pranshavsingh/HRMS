@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from "react";
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
@@ -8,35 +8,33 @@ import { NotificationProvider } from "./context/NotificationContext";
 import { SiteProvider } from "./context/SiteContext";
 import { ApprovalCountsProvider } from "./context/ApprovalCountsContext";
 import ErrorBoundary from "./components/common/ErrorBoundary";
+import Layout from "./components/layout/Layout";
 
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Attendance = lazy(() => import("./pages/Attendance"));
-const AttendanceHistory = lazy(() => import("./pages/AttendanceHistory"));
-const Leave = lazy(() => import("./pages/Leave"));
-const Documents = lazy(() => import("./pages/Documents"));
-const Employees = lazy(() => import("./pages/Employees"));
-const EmployeeDocuments = lazy(() => import("./pages/EmployeeDocuments"));
-const LeaveApprovals = lazy(() => import("./pages/LeaveApprovals"));
-const AttendanceApprovals = lazy(() => import("./pages/AttendanceApprovals"));
-const TeamDashboard = lazy(() => import("./pages/TeamDashboard"));
-const TeamAttendance = lazy(() => import("./pages/TeamAttendance"));
-const TeamAnalytics = lazy(() => import("./pages/TeamAnalytics"));
-const HRDashboard = lazy(() => import("./pages/dashboard/HRDashboard"));
-const Reports = lazy(() => import("./pages/Reports"));
-const AuditLogs = lazy(() => import("./pages/AuditLogs"));
-const Shifts = lazy(() => import("./pages/Shifts"));
-const Roster = lazy(() => import("./pages/Roster"));
-const CompanyHolidayCalendar = lazy(() => import("./pages/CompanyHolidayCalendar"));
-const SiteManagement = lazy(() => import("./pages/SiteManagement"));
-const MonthlyRegister = lazy(() => import("./pages/MonthlyRegister"));
-const Notifications = lazy(() => import("./pages/Notifications"));
+import Dashboard from "./pages/Dashboard";
+import Attendance from "./pages/Attendance";
+import AttendanceHistory from "./pages/AttendanceHistory";
+import Leave from "./pages/Leave";
+import Documents from "./pages/Documents";
+import Employees from "./pages/Employees";
+import EmployeeDocuments from "./pages/EmployeeDocuments";
+import LeaveApprovals from "./pages/LeaveApprovals";
+import AttendanceApprovals from "./pages/AttendanceApprovals";
+import TeamDashboard from "./pages/TeamDashboard";
+import TeamAttendance from "./pages/TeamAttendance";
+import TeamAnalytics from "./pages/TeamAnalytics";
+import HRDashboard from "./pages/dashboard/HRDashboard";
+import Reports from "./pages/Reports";
+import AuditLogs from "./pages/AuditLogs";
+import Shifts from "./pages/Shifts";
+import Roster from "./pages/Roster";
+import CompanyHolidayCalendar from "./pages/CompanyHolidayCalendar";
+import SiteManagement from "./pages/SiteManagement";
+import MonthlyRegister from "./pages/MonthlyRegister";
+import Notifications from "./pages/Notifications";
 
-function RouteFallback() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm">
-      Loading...
-    </div>
-  );
+function RouteShell({ children }) {
+  const { pathname } = useLocation();
+  return pathname === "/" ? children : <Layout>{children}</Layout>;
 }
 
 function ScrollToTop() {
@@ -56,7 +54,7 @@ export default function App() {
           <NotificationProvider>
             <SiteProvider>
               <ApprovalCountsProvider>
-              <Suspense fallback={<RouteFallback />}>
+              <RouteShell>
             <Routes>
               <Route path="/" element={<Login />} />
               <Route
@@ -253,7 +251,7 @@ export default function App() {
               />
               <Route path="*" element={<NotFound />} />
             </Routes>
-              </Suspense>
+              </RouteShell>
               </ApprovalCountsProvider>
             </SiteProvider>
           </NotificationProvider>

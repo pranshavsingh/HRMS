@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarCheck2,
@@ -10,7 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
 import { usePopup } from "../context/PopupContext";
@@ -100,6 +102,7 @@ export default function Leave() {
   const [activeTab, setActiveTab] = useState("leave");
 
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [insufficientWarning, setInsufficientWarning] = useState(null);
@@ -126,6 +129,7 @@ export default function Leave() {
   });
 
   const fetchLeaves = useCallback(async (showLoader = true, pageToFetch = currentPage, sizeToFetch = pageSize) => {
+    setPageError("");
     if (showLoader) {
       setLoading(true);
     } else {
@@ -174,6 +178,7 @@ export default function Leave() {
         setCurrentPage(pagesCount);
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Leave fetch error:", err.response?.data || err.message);
       showPopupRef.current("Unable to load leave records", "error");
     } finally {
@@ -324,16 +329,10 @@ export default function Leave() {
     }
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchLeaves()} />
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1e293b_45%,#14532d_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.16),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(134,239,172,0.18),_transparent_30%)]" />
@@ -521,7 +520,7 @@ export default function Leave() {
               </button>
             </div>
 
-            {leaves.length === 0 ? (
+            {!loading && !pageError && leaves.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                   <CalendarCheck2 size={28} />
@@ -549,8 +548,9 @@ export default function Leave() {
                       </tr>
                     </thead>
                     <tbody>
-                      {leaves.map((item) => (
-                        <tr
+
+                      {(loading && leaves.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, leave_type: "casual", from_date: "2000-01-01", to_date: "2000-01-02", reason: "Leave request reason", status: "pending" })) : leaves).map((item) => (
+                        <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}
                           key={item.id}
                           className="border-t border-slate-100 transition hover:bg-slate-50/80"
                         >
@@ -604,7 +604,8 @@ export default function Leave() {
                           </td>
                         </tr>
                       ))}
-                    </tbody>
+                    
+</tbody>
                   </table>
                 </div>
 
@@ -657,7 +658,7 @@ function MetricCard({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }

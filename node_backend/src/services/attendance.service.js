@@ -377,6 +377,31 @@ function approvalRouteLabel(employeeRole, managerName) {
   return "Not applicable";
 }
 
+export function shouldReplaceApprovalRecord(existing, candidate) {
+  if (!existing) return true;
+  const getStatusPriority = (status) => {
+    if (status === "approved" || status === "rejected") return 3;
+    if (status === "pending") return 2;
+    return 1; // "closed"
+  };
+  const existingCreatedMs = new Date(existing.created_at || 0).getTime() || 0;
+  const candidateCreatedMs = new Date(candidate.created_at || 0).getTime() || 0;
+  if (candidateCreatedMs !== existingCreatedMs) {
+    return candidateCreatedMs > existingCreatedMs;
+  }
+  const existingPriority = getStatusPriority(existing.approval_status);
+  const candidatePriority = getStatusPriority(candidate.approval_status);
+  if (candidatePriority !== existingPriority) {
+    return candidatePriority > existingPriority;
+  }
+  const existingActionMs = new Date(existing.action_at || 0).getTime() || 0;
+  const candidateActionMs = new Date(candidate.action_at || 0).getTime() || 0;
+  if (candidateActionMs !== existingActionMs) {
+    return candidateActionMs > existingActionMs;
+  }
+  return Number(candidate.approval_id || 0) > Number(existing.approval_id || 0);
+}
+
 export const attendanceService = {
   async punchStatus(userId) {
     const todayStr = getCompanyLocalDateString();
@@ -818,32 +843,38 @@ export const attendanceService = {
           throw new AppError("Punch in first", 400);
         }
 
-        // Geofence exception approval request
+        // Geofence exception approval request (guard against duplicate active pending request while preserving history)
         if (punchOutOutside && reviewers.length > 0) {
-          const approvalRows = reviewers.map((reviewer) => ({
-            role: reviewer.role,
-            status: "pending",
-            comment: null,
-            created_at: now,
-            approved_by_id: reviewer.id,
-            attendance_id: att.id,
-            type: "out"
-          }));
-          await attendanceRepository.insertApprovalsBatch(approvalRows, tx);
+          const hasPendingOut = await attendanceRepository.hasPendingApproval(att.id, "out", "location_out", tx);
+          if (!hasPendingOut) {
+            const approvalRows = reviewers.map((reviewer) => ({
+              role: reviewer.role,
+              status: "pending",
+              comment: null,
+              created_at: now,
+              approved_by_id: reviewer.id,
+              attendance_id: att.id,
+              type: "out"
+            }));
+            await attendanceRepository.insertApprovalsBatch(approvalRows, tx);
+          }
         }
 
         // Manager policy approvals (decoupled from physical punch status; early departure no longer requires approval)
         if (outEval.overtimeRequiresApproval && reviewers.length > 0) {
-          const overtimeApprovalRows = reviewers.map((reviewer) => ({
-            role: reviewer.role,
-            status: "pending",
-            comment: `Overtime of ${outEval.overtimeMinutes} minutes`,
-            created_at: now,
-            approved_by_id: reviewer.id,
-            attendance_id: att.id,
-            type: "out"
-          }));
-          await attendanceRepository.insertApprovalsBatch(overtimeApprovalRows, tx);
+          const hasPendingOvertime = await attendanceRepository.hasPendingApproval(att.id, "out", "overtime", tx);
+          if (!hasPendingOvertime) {
+            const overtimeApprovalRows = reviewers.map((reviewer) => ({
+              role: reviewer.role,
+              status: "pending",
+              comment: `Overtime of ${outEval.overtimeMinutes} minutes`,
+              created_at: now,
+              approved_by_id: reviewer.id,
+              attendance_id: att.id,
+              type: "out"
+            }));
+            await attendanceRepository.insertApprovalsBatch(overtimeApprovalRows, tx);
+          }
         }
 
         const updated = await attendanceRepository.findAttendanceById(att.id, tx);
@@ -1005,18 +1036,12 @@ export const attendanceService = {
       });
     }
 
-    // Deduplicate records to show each exception exactly once, prioritizing pending/active decisions
-    const getStatusPriority = (status) => {
-      if (status === "approved" || status === "rejected") return 3;
-      if (status === "pending") return 2;
-      return 1; // "closed"
-    };
-
+    // Deduplicate records per exception using request chronology first, then lifecycle status within the same batch
     const uniqueMap = new Map();
     for (const record of records) {
       const key = `${record.attendance_id}-${record.review_type}-${record.exception_category}`;
       const existing = uniqueMap.get(key);
-      if (!existing || getStatusPriority(record.approval_status) > getStatusPriority(existing.approval_status)) {
+      if (shouldReplaceApprovalRecord(existing, record)) {
         uniqueMap.set(key, record);
       }
     }
@@ -2750,15 +2775,14 @@ export const attendanceService = {
         throw new AppError("Attendance record already has a punch-out time", 400);
       }
       const currentStatus = String(att.status || "").toLowerCase();
-      if (currentStatus === "leave" || currentStatus === "rejected") {
-        throw new AppError(`Cannot regularize an attendance record with status '${currentStatus}'`, 400);
+      const punchInStatus = String(att.punch_in_status || "").toLowerCase();
+      if (currentStatus === "leave" || punchInStatus === "rejected") {
+        throw new AppError(
+          `Cannot regularize an attendance record with status '${punchInStatus === "rejected" ? "rejected punch-in" : currentStatus}'`,
+          400
+        );
       }
-      const existingPending = await db.get(
-        "SELECT id FROM attendance_attendanceapproval WHERE attendance_id = ? AND type = 'out' AND status = 'pending' LIMIT 1",
-        [parsedId],
-        tx
-      );
-      if (existingPending) {
+      if (await attendanceRepository.hasPendingApproval(parsedId, "out", "location_out", tx)) {
         throw new AppError("A pending regularization request already exists for this attendance record", 400);
       }
 
@@ -2857,7 +2881,7 @@ export const attendanceService = {
               message: "An employee submitted an attendance regularization request for review.",
               actionUrl: "/attendance-approvals",
               priority: "NORMAL",
-              dedupeKey: `att:reg:${parsedId}:${recipientId}`,
+              dedupeKey: `att:reg:${parsedId}:${recipientId}:${now.getTime()}`,
             }))
           );
         });

@@ -83,7 +83,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
           )}
         </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto">
+      <div className="flex-1 space-y-6 overflow-y-auto hrms-sidebar-scroll pr-1">
 
         {/* 👤 EMPLOYEE / PERSONAL PORTAL */}
         {role && (

@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -12,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import { usePagination } from "../hooks/usePagination";
 import API from "../api/axios";
@@ -147,6 +149,7 @@ export default function AttendanceHistory() {
 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const pagination = usePagination(records);
 
@@ -189,6 +192,7 @@ export default function AttendanceHistory() {
   };
 
   const fetchHistory = useCallback(async (activeFilters, showLoader = true) => {
+    setPageError("");
     if (showLoader) {
       setLoading(true);
     } else {
@@ -212,6 +216,7 @@ export default function AttendanceHistory() {
       );
       setRecords(attendanceOnlyRecords);
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error("Attendance history error:", err.response?.data || err.message);
       showPopup("Unable to load attendance history", "error");
     } finally {
@@ -272,16 +277,10 @@ export default function AttendanceHistory() {
     setAppliedFilters(nextFilters);
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchHistory(appliedFilters)} />
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-slate-900 px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(56,189,248,0.35),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(16,185,129,0.25),_transparent_30%)]" />
@@ -429,7 +428,7 @@ export default function AttendanceHistory() {
             )}
           </div>
 
-          {records.length === 0 ? (
+          {!loading && !pageError && records.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                 <CalendarDays size={28} />
@@ -456,8 +455,9 @@ export default function AttendanceHistory() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pagination.pageItems.map((item, index) => (
-                    <tr
+
+                  {(loading && pagination.pageItems.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, date: "2000-01-01", punch_in: "09:00", punch_out: "18:00", status: "approved", work_hours: 8 })) : pagination.pageItems).map((item, index) => (
+                    <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}
                       key={`${item.date}-${index}`}
                       className="border-t border-slate-100 transition hover:bg-slate-50/80"
                     >
@@ -508,7 +508,8 @@ export default function AttendanceHistory() {
                       </td>
                     </tr>
                   ))}
-                </tbody>
+                
+</tbody>
               </table>
             </div>
           )}
@@ -605,7 +606,7 @@ function SummaryCard({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SkeletonCalendar } from "./Skeleton";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import api from "../services/api";
 import { formatCompanyDate, formatMonthYear } from "../utils/date";
@@ -169,10 +169,7 @@ export default function EmployeeRegisterModal({ employee, onClose }: EmployeeReg
             </View>
 
             {loading ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="large" color="#2457D6" />
-                <Text style={styles.loadingText}>Loading attendance register...</Text>
-              </View>
+              <SkeletonCalendar rows={4} />
             ) : error ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{error}</Text>

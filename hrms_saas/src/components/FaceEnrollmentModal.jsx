@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { faceKioskApi } from "../api/face-kiosk.api";
 import { evaluateFaceDetections } from "../utils/faceValidation";
+import { PageLoading } from "./common/PageLoading";
 
 const MODEL_URL = "/models/face-api/";
 const MODEL_VERSION = "vladmandic_face_recognition_v1";
@@ -238,10 +239,8 @@ export default function FaceEnrollmentModal({ employee, onClose, onSaved }) {
           </div>
         )}
 
-        {loadingProfile ? (
-          <div className="py-8 text-center text-sm text-slate-500">Loading biometric profile...</div>
-        ) : (
-          <>
+        {(
+          <PageLoading loading={loadingProfile}><div className="contents" inert={loadingProfile || undefined} data-skeleton={loadingProfile || undefined}>
             {/* Status Summary */}
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -355,7 +354,7 @@ export default function FaceEnrollmentModal({ employee, onClose, onSaved }) {
                 </button>
               </div>
             </form>
-          </>
+          </div></PageLoading>
         )}
       </div>
     </div>

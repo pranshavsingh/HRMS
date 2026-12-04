@@ -1,3 +1,5 @@
+import PageError from "../components/common/PageError";
+import { LoadingValue } from "../components/common/PageLoading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -12,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import API from "../api/axios";
 import { usePopup } from "../context/PopupContext";
 import { useRealtime } from "../context/RealtimeContext";
@@ -130,6 +132,7 @@ const sanitizeCsvValue = (val) => {
 export default function AuditLogs() {
   const { showPopup } = usePopup();
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -162,6 +165,7 @@ export default function AuditLogs() {
 
   // BUG-AL03 & BUG-AL08: Explicit parameter-driven fetch
   const fetchLogs = useCallback(async (targetPage = filtersRef.current.page, showLoader = true, overrides = {}) => {
+    setPageError("");
     if (showLoader) {
       setLoading(true);
     } else {
@@ -195,6 +199,7 @@ export default function AuditLogs() {
         setPagination(res.data.pagination);
       }
     } catch (err) {
+      setPageError("Unable to load this page. Please try again.");
       console.error(err);
       showPopup("Unable to load system audit logs", "error");
     } finally {
@@ -323,16 +328,10 @@ export default function AuditLogs() {
     }
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
+      <PageError message={pageError} onRetry={() => fetchLogs()} />
       <div className="space-y-6">
         {/* Banner Section */}
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#1e1b4b_0%,#311042_50%,#450a0a_100%)] px-8 py-8 text-white shadow-xl">
@@ -526,15 +525,16 @@ export default function AuditLogs() {
                 </tr>
               </thead>
               <tbody>
-                {logs.length === 0 ? (
-                  <tr>
+
+                {!loading && !pageError && logs.length === 0 ? (
+                  <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined}>
                     <td colSpan="7" className="px-6 py-12 text-center text-slate-500 font-medium">
                       No matching audit log records found.
                     </td>
                   </tr>
                 ) : (
-                  logs.map((log) => (
-                    <tr key={log.id} className="border-t border-slate-100 transition hover:bg-slate-50/50">
+                  (loading && logs.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, created_at: "2000-01-01", severity: "info", username: "username", action: "update", target_display: "Employee", ip_address: "127.0.0.1" })) : logs).map((log) => (
+                    <tr data-skeleton={loading || undefined} inert={loading || undefined} aria-hidden={loading || undefined} key={log.id} className="border-t border-slate-100 transition hover:bg-slate-50/50">
                       <td className="px-6 py-4 whitespace-nowrap text-slate-600">
                         {formatDateTime(log.created_at)}
                       </td>
@@ -568,7 +568,8 @@ export default function AuditLogs() {
                     </tr>
                   ))
                 )}
-              </tbody>
+              
+</tbody>
             </table>
           </div>
 
@@ -693,7 +694,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide font-medium">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }

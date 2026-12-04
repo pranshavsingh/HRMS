@@ -4,6 +4,7 @@ import {
   Pencil, Plus, RefreshCw, Search, Trash2, X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import { Skeleton, SkeletonRegion } from "../components/common/Skeleton";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/RealtimeContext";
 import { companyHolidaysApi } from "../api/company-holidays.api";
@@ -193,19 +194,18 @@ export default function CompanyHolidayCalendar() {
               </div>
             </div>
             <div className="holiday-weekdays" aria-hidden="true">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day}>{day}</span>)}</div>
-            {loading && holidays.length === 0 ? <div className="holiday-empty" role="status">Loading holidays…</div> : (
               <div className="holiday-calendar-grid">
                 {calendarDays.map(({ date, key, inMonth }) => {
                   const dayHolidays = holidayByDate.get(key) || [];
                   const today = key === dateKey(new Date());
                   return <button key={key} type="button" className={`holiday-day ${!inMonth ? "is-outside" : ""} ${today ? "is-today" : ""} ${selectedDate === key ? "is-selected" : ""} ${dayHolidays.length ? "has-holiday" : ""}`} onClick={() => { setSelectedDate(key); if (!inMonth) changeMonth(date); }} aria-pressed={selectedDate === key} aria-label={`${readableDate(key)}, ${dayHolidays.length ? `${dayHolidays.length} holiday${dayHolidays.length > 1 ? "s" : ""}` : "no holiday"}`}>
                     <span className="holiday-day__number">{date.getDate()}</span>
+                    {loading && holidays.length === 0 && <Skeleton className="h-4 w-full rounded" />}
                     {dayHolidays.map((holiday) => <span className={`holiday-day__label ${holiday.is_optional ? "is-optional" : ""}`} key={holiday.id}>{holiday.name}</span>)}
                     {dayHolidays.length > 1 && <span className="holiday-day__count">+{dayHolidays.length - 1} more</span>}
                   </button>;
                 })}
               </div>
-            )}
             <div className="holiday-legend"><span><i className="holiday-legend__dot" />Company holiday</span><span><i className="holiday-legend__dot is-optional" />Optional</span><span><i className="holiday-legend__dot is-today" />Today</span></div>
           </section>
 
@@ -217,7 +217,14 @@ export default function CompanyHolidayCalendar() {
             </div>
             {selectedHolidays.length > 0 && <div className="holiday-selected-detail"><span className="holiday-selected-detail__date">{readableDate(selectedDate)}</span>{selectedHolidays.map((holiday) => <div key={holiday.id}><strong>{holiday.name}</strong><p>{holiday.description || "No reason provided."}</p><span className="holiday-daytype">{holiday.is_optional ? "Optional holiday" : "Company holiday"}</span></div>)}</div>}
             <div className="holiday-list" aria-live="polite">
-              {loading && holidays.length === 0 ? <div className="holiday-list-empty">Loading…</div> : visibleHolidays.length === 0 ? <div className="holiday-list-empty">No holidays scheduled for this period.</div> : visibleHolidays.map((holiday) => <article key={holiday.id} className={`holiday-list-item ${String(holiday.holiday_date).slice(0, 10) === selectedDate ? "is-selected" : ""}`}>
+              {loading && holidays.length === 0 ? (
+                <SkeletonRegion label="Loading holiday summary...">
+                  {Array.from({ length: 4 }, (_, i) => <div key={i} className="holiday-list-item" aria-hidden="true">
+                    <div className="holiday-list-item__date"><Skeleton className="h-6 w-6" /></div>
+                    <div className="holiday-list-item__content flex-1"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-2/3" /></div>
+                  </div>)}
+                </SkeletonRegion>
+              ) : visibleHolidays.length === 0 ? <div className="holiday-list-empty">No holidays scheduled for this period.</div> : visibleHolidays.map((holiday) => <article key={holiday.id} className={`holiday-list-item ${String(holiday.holiday_date).slice(0, 10) === selectedDate ? "is-selected" : ""}`}>
                 <button type="button" className="holiday-list-item__select" onClick={() => selectHoliday(holiday)}>
                   <span className="holiday-list-item__date"><strong>{parseDate(holiday.holiday_date).getDate()}</strong><small>{formatCompanyDate(String(holiday.holiday_date).slice(0, 10), { month: "short" })}</small></span>
                   <span className="holiday-list-item__content"><strong>{holiday.name}</strong><small>{readableDate(holiday.holiday_date)} · {holiday.is_optional ? "Optional" : "Company holiday"}</small><span>{holiday.description || "No reason provided."}</span></span>

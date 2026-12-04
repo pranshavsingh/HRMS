@@ -1,3 +1,5 @@
+import { LoadingRows } from "../components/common/PageLoading";
+import { monthDates } from "../utils/calendarDates";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
@@ -7,7 +9,7 @@ import {
   Settings,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import { usePagination } from "../hooks/usePagination";
 import API from "../api/axios";
@@ -24,7 +26,8 @@ export default function Reports() {
   const [exporting, setExporting] = useState(false);
   
   const [reportType, setReportType] = useState("basic"); // "basic" | "duration"
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [reportData, setReportData] = useState(null);
   const previewRows = useMemo(
     () => reportData?.register_rows || [],
@@ -32,9 +35,10 @@ export default function Reports() {
   );
   const pagination = usePagination(previewRows);
 
-  const loadPreviewData = useCallback(async (targetMonth) => {
+  const loadPreviewData = useCallback(async (targetMonth, showLoader = true) => {
     if (!targetMonth) return;
-    setPreviewLoading(true);
+    if (showLoader) setPreviewLoading(true);
+    else setRefreshing(true);
     try {
       const res = await API.get("/attendance/team-attendance/", {
         params: { month: targetMonth, site_id: querySiteId, page: "all" },
@@ -45,7 +49,8 @@ export default function Reports() {
       showPopup("Unable to load preview data for this month", "error");
       setReportData(null);
     } finally {
-      setPreviewLoading(false);
+      if (showLoader) setPreviewLoading(false);
+      setRefreshing(false);
     }
   }, [querySiteId, showPopup]);
 
@@ -53,8 +58,8 @@ export default function Reports() {
     loadPreviewData(month);
   }, [loadPreviewData, month]);
 
-  useRealtime("attendance_update", () => loadPreviewData(month));
-  useRealtime("leave_update", () => loadPreviewData(month));
+  useRealtime("attendance_update", () => loadPreviewData(month, false));
+  useRealtime("leave_update", () => loadPreviewData(month, false));
 
   const formatCell = (cell, type) => {
     if (!cell) return "--";
@@ -171,7 +176,7 @@ export default function Reports() {
   };
 
   return (
-    <Layout>
+    <Layout loading={previewLoading} refreshing={refreshing}>
       <div className="space-y-6">
         {/* Top Banner */}
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#1e1b4b_0%,#312e81_40%,#4338ca_100%)] px-8 py-8 text-white shadow-xl">
@@ -255,12 +260,7 @@ export default function Reports() {
             </p>
           </div>
 
-          {previewLoading ? (
-            <div className="py-16 text-center">
-              <Loader />
-              <p className="mt-2 text-sm text-slate-500">Generating live preview data...</p>
-            </div>
-          ) : !reportData || !reportData.register_rows || reportData.register_rows.length === 0 ? (
+          {!previewLoading && (!reportData || !reportData.register_rows || reportData.register_rows.length === 0) ? (
             <div className="py-16 text-center text-slate-400">
               <p className="text-sm font-medium">No records found for the month of {month}.</p>
             </div>
@@ -281,7 +281,7 @@ export default function Reports() {
                     <tr>
                       <th className="px-4 py-3 border-r border-slate-200 min-w-[100px] sticky left-0 bg-slate-50 z-10">Emp Code</th>
                       <th className="px-4 py-3 border-r border-slate-200 min-w-[150px] sticky left-[100px] bg-slate-50 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]">Emp Name</th>
-                      {reportData.register_dates.map((day) => (
+                      {(previewLoading ? monthDates(month) : reportData.register_dates).map((day) => (
                         <th key={day.date} className="px-3 py-3 border-r border-slate-200 text-center min-w-[60px]">
                           {day.day}
                           <span className="block text-[9px] font-normal text-slate-400">{day.weekday}</span>
@@ -296,7 +296,7 @@ export default function Reports() {
                       <th className="px-3 py-3 text-center min-w-[80px]">Work Hours</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 bg-white">
+                  <tbody className="divide-y divide-slate-100 text-slate-700 bg-white"><LoadingRows loading={previewLoading} columns={monthDates(month).length + 9} cellClassName="px-4 py-3">
                     {pagination.pageItems.map((row) => (
                       <tr key={row.user_id} className="hover:bg-slate-50/50 transition">
                         <td className="px-4 py-3 font-medium text-slate-900 border-r border-slate-200 sticky left-0 bg-white">{row.employee_code}</td>
@@ -320,7 +320,7 @@ export default function Reports() {
                         <td className="px-3 py-3 text-center font-bold text-slate-800">{Number(row.total_work_hours || 0).toFixed(1)}h</td>
                       </tr>
                     ))}
-                  </tbody>
+                  </LoadingRows></tbody>
                 </table>
               </div>
               <Pagination {...pagination} itemLabel="employees" />

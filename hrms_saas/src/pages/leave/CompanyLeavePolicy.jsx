@@ -1,3 +1,4 @@
+import { PageLoading } from "../../components/common/PageLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -79,7 +80,7 @@ export default function CompanyLeavePolicy() {
   const showPopupRef = useRef(showPopup);
   showPopupRef.current = showPopup;
 
-  const [policy, setPolicy] = useState(null);
+  const [policy, setPolicy] = useState({});
   const [balances, setBalances] = useState({ records: [], total: 0, page: 1, limit: 25 });
   const [runs, setRuns] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -89,7 +90,8 @@ export default function CompanyLeavePolicy() {
   const [search, setSearch] = useState("");
   const [balancePage, setBalancePage] = useState(1);
   const [balanceRefresh, setBalanceRefresh] = useState(0);
-  const [draft, setDraft] = useState(null);
+  const [loadedDraft, setDraft] = useState(null);
+  const draft = loadedDraft || { effective_from_fy_start: "", financial_year_start_month: 4, financial_year_start_day: 1, timezone: "", automatic_reset: false, legacy_shared_pool_enabled: true, proration_method: "none", leave_types: [] };
   const [reason, setReason] = useState("");
   const [expandedTypes, setExpandedTypes] = useState({});
   const [expandedReasons, setExpandedReasons] = useState({});
@@ -449,18 +451,7 @@ export default function CompanyLeavePolicy() {
     }
   };
 
-  if (loading || !draft) {
-    return (
-      <div className="space-y-6">
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white p-4" />
-          ))}
-        </section>
-        <section className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white p-6" />
-      </div>
-    );
-  }
+  if (!loading && !loadedDraft) return <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6">Unable to load company leave policy. <button type="button" onClick={load} className="underline">Retry</button></div>;
 
   const publishedPolicy = policy.current || policy.latest_published;
   const currentYear = publishedPolicy?.effective_from_fy_start
@@ -470,7 +461,7 @@ export default function CompanyLeavePolicy() {
   const isLegacyPublished = Boolean(publishedPolicy?.legacy_shared_pool_enabled);
 
   return (
-    <div className="space-y-6">
+    <PageLoading loading={loading}><div className="space-y-6" inert={loading || undefined} data-skeleton={loading || undefined}>
       {/* KPI SUMMARY CARDS */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <SummaryCard
@@ -1286,7 +1277,7 @@ export default function CompanyLeavePolicy() {
           </button>
         </form>
       </section>
-    </div>
+    </div></PageLoading>
   );
 }
 

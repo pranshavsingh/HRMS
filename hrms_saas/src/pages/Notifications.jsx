@@ -144,7 +144,7 @@ export default function Notifications() {
   };
 
   return (
-    <Layout>
+    <Layout loading={loading}>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
           <div>
@@ -347,13 +347,7 @@ export default function Notifications() {
               Retry
             </button>
           </div>
-        ) : loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 animate-pulse">
-            {[1, 2, 3, 4].map((k) => (
-              <div key={k} className="h-16 bg-slate-100 rounded-xl" />
-            ))}
-          </div>
-        ) : records.length === 0 ? (
+        ) : !loading && records.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
             <Bell size={40} className="mx-auto text-slate-300 mb-3" />
             <h3 className="text-base font-semibold text-slate-800">No notifications found</h3>
@@ -363,9 +357,12 @@ export default function Notifications() {
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
-            {records.map((item) => (
+            {(loading && records.length === 0 ? Array.from({ length: 5 }, (_, id) => ({ id, title: "Notification title", message: "Notification details", category: "GENERAL", readAt: true })) : records).map((item) => (
               <div
                 key={item.id}
+                inert={loading && records.length === 0 || undefined}
+                aria-hidden={loading && records.length === 0 || undefined}
+                data-skeleton={loading && records.length === 0 || undefined}
                 className={`p-4 sm:p-5 flex items-start justify-between gap-4 transition hover:bg-slate-50 ${
                   !item.readAt ? "bg-blue-50/40" : ""
                 }`}

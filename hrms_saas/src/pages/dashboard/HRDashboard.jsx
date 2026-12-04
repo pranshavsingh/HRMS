@@ -1,3 +1,4 @@
+import { LoadingValue, LoadingRows } from "../../components/common/PageLoading";
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -7,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
-import Loader from "../../components/common/Loader";
+
 import Pagination from "../../components/common/Pagination";
 import API from "../../api/axios";
 import { useRealtime } from "../../context/RealtimeContext";
@@ -25,6 +26,7 @@ const emptyDashboard = {
 
 export default function HRDashboard() {
   const [data, setData] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [warning, setWarning] = useState("");
   const [page, setPage] = useState(1);
@@ -32,6 +34,7 @@ export default function HRDashboard() {
 
   const loadDashboard = async (showLoader = false, targetPage = page, targetLimit = pageSize) => {
     if (showLoader) setLoading(true);
+    else setRefreshing(true);
     try {
       const res = await API.get("/attendance/hr-dashboard/", {
         params: { page: targetPage, limit: targetLimit },
@@ -40,12 +43,12 @@ export default function HRDashboard() {
       setWarning("");
     } catch (hrErr) {
       console.error("HR dashboard API failed:", hrErr);
-      setData(emptyDashboard);
       setWarning(
         "Dashboard data could not be loaded right now. Please refresh after the backend is running."
       );
     } finally {
       if (showLoader) setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -58,18 +61,11 @@ export default function HRDashboard() {
   useRealtime("leave_update", () => loadDashboard(false));
   useRealtime("employee_update", () => loadDashboard(false));
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   const people = data?.people_summary || emptyDashboard.people_summary;
 
   return (
-    <Layout>
+    <Layout loading={loading} refreshing={refreshing}>
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#3f1d2e_0%,#7c2d12_48%,#14532d_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.14),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(134,239,172,0.18),_transparent_32%)]" />
@@ -98,7 +94,7 @@ export default function HRDashboard() {
 
         {warning ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            {warning}
+            {warning} <button type="button" onClick={() => loadDashboard(true)} className="ml-3 font-semibold underline">Retry</button>
           </div>
         ) : null}
 
@@ -138,6 +134,7 @@ export default function HRDashboard() {
                 </tr>
               </thead>
               <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                 {people.recent_people_attendance.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="px-6 py-8 text-center text-slate-500">
@@ -159,7 +156,8 @@ export default function HRDashboard() {
                     </tr>
                   ))
                 )}
-              </tbody>
+              
+</LoadingRows></tbody>
             </table>
           </div>
           <Pagination
@@ -199,7 +197,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -218,7 +216,7 @@ function MetricCard({ title, value, subtitle, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
           <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className={`rounded-2xl p-3 ${toneClasses[tone]}`}>{icon}</div>

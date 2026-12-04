@@ -29,6 +29,17 @@
         "buildType": "app-bundle"
       },
       "channel": "production"
+    },
+    "production-apk": {
+      "distribution": "internal",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.sseone.io/api"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "production"
     }
   },
   "submit": {

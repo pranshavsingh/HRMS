@@ -1,3 +1,4 @@
+import { LoadingValue, LoadingRows } from "../components/common/PageLoading";
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -9,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
-import Loader from "../components/common/Loader";
+
 import Pagination from "../components/common/Pagination";
 import API from "../api/axios";
 import { formatShortDate } from "../utils/date";
@@ -56,18 +57,11 @@ export default function TeamDashboard() {
     loadTeamDashboard();
   }, [page, pageSize]);
 
-  if (loading) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   const team = data.team_summary || emptyTeamDashboard.team_summary;
 
   return (
-    <Layout>
+    <Layout loading={loading}>
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1d4ed8_45%,#0f766e_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.14),_transparent_30%),radial-gradient(circle_at_bottom_right,_rgba(45,212,191,0.16),_transparent_34%)]" />
@@ -185,6 +179,7 @@ export default function TeamDashboard() {
                 </tr>
               </thead>
               <tbody>
+<LoadingRows loading={loading} columns={4} cellClassName="px-6 py-4">
                 {team.recent_team_attendance.length === 0 ? (
                   <tr>
                     <td colSpan="4" className="px-6 py-8 text-center text-slate-500">
@@ -214,7 +209,8 @@ export default function TeamDashboard() {
                     </tr>
                   ))
                 )}
-              </tbody>
+              
+</LoadingRows></tbody>
             </table>
           </div>
           <Pagination
@@ -254,7 +250,7 @@ function HeroTile({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -273,7 +269,7 @@ function MetricCard({ title, value, subtitle, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
           <p className="mt-2 text-sm text-slate-500">{subtitle}</p>
         </div>
         <div className={`rounded-2xl p-3 ${toneClasses[tone]}`}>{icon}</div>

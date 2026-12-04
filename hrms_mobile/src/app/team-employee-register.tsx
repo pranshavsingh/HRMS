@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   RefreshControl,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SkeletonList } from "../components/Skeleton";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -296,8 +296,8 @@ export default function TeamEmployeeRegisterScreen() {
         }
         ListEmptyComponent={
           loading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color="#2457D6" />
+            <View style={{ paddingTop: 8 }}>
+              <SkeletonList count={5} hasAvatar={false} lines={2} />
             </View>
           ) : (
             <View style={styles.emptyCard}>

@@ -1,3 +1,4 @@
+import { LoadingValue, LoadingRows } from "../../components/common/PageLoading";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -8,7 +9,7 @@ import {
   Timer,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
-import Loader from "../../components/common/Loader";
+
 import Pagination from "../../components/common/Pagination";
 import { usePagination } from "../../hooks/usePagination";
 import API from "../../api/axios";
@@ -67,8 +68,10 @@ function getTimelineStatusBadge(status) {
 }
 
 export default function EmployeeDashboard() {
-  const [data, setData] = useState(null);
+  const [loadedData, setData] = useState(null);
+  const data = loadedData || {};
   const [error, setError] = useState("");
+  const loading = !loadedData && !error;
 
   const loadData = () => {
     API.get("/attendance/dashboard/")
@@ -101,9 +104,9 @@ export default function EmployeeDashboard() {
   }, [data]);
   const timelinePagination = usePagination(data?.daily_work || []);
 
-  if (error && !data) {
+  if (error && !loadedData) {
     return (
-      <Layout>
+      <Layout loading={loading}>
         <div className="flex flex-col items-center justify-center p-12 text-center">
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-800 max-w-md">
             <h3 className="font-semibold text-base mb-2">Unable to load dashboard</h3>
@@ -120,16 +123,9 @@ export default function EmployeeDashboard() {
     );
   }
 
-  if (!data) {
-    return (
-      <Layout>
-        <Loader />
-      </Layout>
-    );
-  }
 
   return (
-    <Layout>
+    <Layout loading={loading}>
       <div className="space-y-6">
         <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#0f172a_0%,#1e293b_48%,#0f766e_100%)] px-8 py-8 text-white shadow-xl">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.16),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(45,212,191,0.20),_transparent_32%)]" />
@@ -228,6 +224,7 @@ export default function EmployeeDashboard() {
               </thead>
 
               <tbody>
+<LoadingRows loading={loading} columns={5} cellClassName="px-6 py-4">
                 {timelinePagination.pageItems.map((item, index) => (
                   <tr
                     key={`${item.date}-${index}`}
@@ -253,7 +250,8 @@ export default function EmployeeDashboard() {
                 {(data.daily_work || []).length === 0 && (
                   <tr><td colSpan="5" className="px-6 py-8 text-center text-slate-500">No recent work timeline records.</td></tr>
                 )}
-              </tbody>
+              
+</LoadingRows></tbody>
             </table>
           </div>
           {(data.daily_work || []).length > 0 && <Pagination {...timelinePagination} itemLabel="days" />}
@@ -270,7 +268,7 @@ function HeroCard({ icon, label, value }) {
         {icon}
         <span className="text-xs uppercase tracking-wide">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+      <p className="mt-2 text-2xl font-semibold text-white"><LoadingValue>{value}</LoadingValue></p>
     </div>
   );
 }
@@ -289,7 +287,7 @@ function MetricCard({ title, value, icon, tone }) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
+          <h3 className="mt-2 text-2xl font-bold text-slate-900"><LoadingValue>{value}</LoadingValue></h3>
         </div>
         <div className={`rounded-2xl p-3 ${toneClasses[tone]}`}>{icon}</div>
       </div>
